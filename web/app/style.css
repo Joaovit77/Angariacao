@@ -8577,3 +8577,246 @@ button.ativacao-etapa:hover{ border-color:var(--accent); transform:translateY(-1
     gap:4px;
   }
 }
+
+/* ================================================================
+   POSSÍVEIS NÚMEROS NA PROSPECÇÃO (ModalImovel, /proprietarios, /respostas)
+   ================================================================ */
+.possiveis-troca-aviso{
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  margin:4px 0 12px;
+  padding:10px 12px;
+  border:1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+  border-radius:var(--radius-sm);
+  background:var(--accent-soft);
+  font-size:12px;
+  color:var(--text);
+}
+.possiveis-check{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  cursor:pointer;
+}
+.possiveis-check.sub{
+  padding-left:22px;
+  color:var(--text-dim);
+  font-size:11.5px;
+}
+.possiveis-check input{
+  width:15px;
+  height:15px;
+  margin:0;
+  accent-color:var(--accent);
+  flex:0 0 auto;
+}
+
+.possiveis-box{
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+  margin:4px 0 14px;
+  padding:12px 13px;
+  border:1px solid var(--border-soft);
+  border-radius:var(--radius-sm);
+  background:var(--bg-elev-2);
+}
+.possiveis-head{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:6px 12px;
+}
+.possiveis-head strong{
+  font-size:12.5px;
+  color:var(--text);
+}
+.possiveis-head small{
+  font-size:11px;
+  color:var(--text-faint);
+}
+
+.possiveis-add-row{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+}
+.possiveis-add-row input[type="text"]{
+  flex:1 1 200px;
+  min-width:0;
+}
+.possiveis-add-row .possiveis-rotulo-input{
+  flex:0 1 170px;
+}
+.prop-possiveis-imovel-select{
+  flex:0 1 140px;
+}
+.possiveis-erro{
+  margin:0;
+  color:var(--bad);
+  font-size:11.5px;
+}
+
+.possiveis-lista{
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+}
+.possivel-item{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px 10px;
+  padding:9px 11px;
+  border:1px solid var(--border-soft);
+  border-radius:var(--radius-sm);
+  background:var(--bg-elev-1);
+}
+.possivel-item.status-errado{
+  opacity:.72;
+}
+.possivel-item-info{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px 8px;
+  min-width:0;
+}
+.possivel-numero{
+  font-family:var(--font-mono);
+  font-size:12.5px;
+  font-weight:700;
+  color:var(--text);
+}
+.possivel-item.status-errado .possivel-numero{
+  text-decoration:line-through;
+  color:var(--text-dim);
+}
+.possivel-rotulo,
+.possivel-imovel-tag{
+  padding:1px 7px;
+  border-radius:999px;
+  border:1px solid var(--border);
+  background:var(--bg-elev-2);
+  color:var(--text-dim);
+  font-size:10.5px;
+  font-weight:600;
+}
+.possivel-status-badge{
+  padding:2px 8px;
+  border-radius:999px;
+  font-size:10.5px;
+  font-weight:700;
+}
+.possivel-status-badge.status-a-testar{
+  background:var(--info-soft);
+  color:var(--info);
+}
+.possivel-status-badge.status-confirmado{
+  background:var(--good-soft);
+  color:var(--good);
+}
+.possivel-status-badge.status-errado{
+  background:var(--bad-soft);
+  color:var(--bad);
+}
+
+.possivel-item-acoes{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+}
+.possivel-item-acoes a{ text-decoration:none; }
+.possivel-status-select{
+  min-height:28px;
+  padding:3px 7px;
+  font-size:11.5px;
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
+  background:var(--bg-elev-2);
+  color:var(--text);
+}
+.possivel-remover{
+  width:26px;
+  height:26px;
+  display:inline-grid;
+  place-items:center;
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
+  background:transparent;
+  color:var(--text-dim);
+  cursor:pointer;
+  font-size:15px;
+  line-height:1;
+}
+.possivel-remover:hover{
+  border-color:var(--bad);
+  color:var(--bad);
+}
+
+/* Central de Mensagens: banner de resposta por possível número e lista no contexto */
+.mensagens-banner-possivel{
+  margin:10px 14px 0;
+  padding:12px 14px;
+  border:1px solid color-mix(in srgb, var(--info) 45%, var(--border));
+  border-radius:var(--radius-sm);
+  background:var(--info-soft);
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  font-size:12.5px;
+}
+.mensagens-banner-possivel strong{ color:var(--info); }
+.mensagens-banner-possivel p{ margin:0; color:var(--text-dim); }
+.mensagens-possiveis-lista{
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+}
+.mensagens-possivel-item{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  padding:8px 10px;
+  border:1px solid var(--border-soft);
+  border-radius:var(--radius-sm);
+  background:var(--bg-elev-2);
+}
+.mensagens-possivel-item.status-errado{ opacity:.72; }
+.mensagens-possivel-topo{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.mensagens-possivel-topo strong{
+  font-family:var(--font-mono);
+  font-size:12px;
+  color:var(--text);
+}
+.mensagens-possivel-item small{
+  color:var(--text-dim);
+  font-size:11px;
+}
+.mensagens-possivel-promover{
+  align-self:flex-start;
+  margin-top:2px;
+  padding:3px 9px;
+  border:1px solid var(--accent-borda-forte);
+  border-radius:var(--radius-sm);
+  background:var(--accent-soft);
+  color:var(--accent-strong);
+  font:inherit;
+  font-size:11px;
+  font-weight:700;
+  cursor:pointer;
+}
+.mensagens-possivel-promover:hover{
+  background:color-mix(in srgb, var(--accent) 24%, transparent);
+}

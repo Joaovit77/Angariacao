@@ -66,6 +66,33 @@ export interface NotaImovel {
     data: string;
     hora: string;
   };
+  /** Quando a mensagem chegou por um número da lista de "possíveis números"
+      do imóvel (ainda não promovido a Principal), guarda o canal de origem
+      para a UI oferecer a promoção em 1 clique. */
+  origemTelefone?: {
+    tipo: "possivel";
+    telefoneCanonico: string;
+    telefoneExibicao?: string | null;
+  } | null;
+}
+
+export type StatusTelefonePossivel = "a-testar" | "confirmado" | "errado";
+
+/** Possível número de contato encontrado durante a prospecção de um imóvel.
+    Vive em `imoveis.telefones_possiveis` (jsonb) para preservar o histórico de
+    tentativas, descartes ("errado") e permitir promover qualquer número para
+    Principal sem sobrescrever nem perder os anteriores. */
+export interface TelefonePossivelImovel {
+  id: string;
+  telefone: string;
+  /** Forma canônica derivada de `telefoneCanonico(telefone)` para casamento seguro. */
+  telefoneCanonico?: string | null;
+  status: StatusTelefonePossivel;
+  /** Rótulo livre curto (ex.: "Copel", "esposa", "fixo", "OLX", "Anterior"). */
+  rotulo?: string | null;
+  observacao?: string | null;
+  criadoEm: string;
+  atualizadoEm?: string | null;
 }
 
 /** Roteiro de captação cadastrado pelo usuário — o QUE se diz ao proprietário.
@@ -226,6 +253,8 @@ export interface Imovel {
   valorCondominio?: number | null;
   proprietarioNome?: string | null;
   proprietarioTelefone?: string | null;
+  /** Possíveis números alternativos/históricos encontrados na prospecção. */
+  telefonesPossiveis?: TelefonePossivelImovel[];
   formaAbordagem?: string | null;
   origemImovel?: string | null;
   /** Há quantos dias o ANÚNCIO estava publicado quando você o encontrou.

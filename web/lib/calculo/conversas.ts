@@ -11,6 +11,7 @@ import {
   ehTipoDeReacaoWhatsapp,
 } from "./notas";
 import { caixaDeRespostas } from "./respostas";
+import { telefoneCanonico } from "./webhookWhatsapp";
 
 export type DirecaoMensagemConversa = "recebida" | "enviada";
 export type FiltroPrincipalConversas = "todas" | "em-andamento" | "nao-respondidas";
@@ -31,6 +32,12 @@ export interface PendenciaAtribuicaoConversa extends AtribuicaoPendenteMensagem 
   data: string;
 }
 
+export interface OrigemPossivelNumeroConversa {
+  telefoneCanonico: string;
+  telefoneExibicao: string | null;
+  mensagemId: string;
+}
+
 export interface MensagemConversa {
   id: string;
   texto: string;
@@ -41,6 +48,11 @@ export interface MensagemConversa {
   soMidia: boolean;
   importada: boolean;
   atribuicaoPendente?: AtribuicaoPendenteMensagem | null;
+  origemTelefone?: {
+    tipo: "possivel";
+    telefoneCanonico: string;
+    telefoneExibicao?: string | null;
+  } | null;
 }
 
 export interface ConversaImovel {
@@ -53,6 +65,9 @@ export interface ConversaImovel {
   /** Última mensagem recebida chegou em empate entre 2+ imóveis (C3-B) e ainda
       não teve resposta posterior do corretor nesta conversa. */
   pendenciaAtribuicao?: PendenciaAtribuicaoConversa | null;
+  /** Última mensagem recebida veio por um possível número que ainda não foi
+      promovido a telefone principal do imóvel. */
+  respostaPorPossivelNumero?: OrigemPossivelNumeroConversa | null;
 }
 
 export interface ContagensConversas {
@@ -102,6 +117,19 @@ function atribuicaoPendenteDaNota(nota: NotaImovel): AtribuicaoPendenteMensagem 
   };
 }
 
+function origemTelefoneDaNota(nota: NotaImovel): MensagemConversa["origemTelefone"] {
+  const bruto = nota.origemTelefone;
+  if (!bruto || typeof bruto !== "object" || bruto.tipo !== "possivel") return null;
+  if (typeof bruto.telefoneCanonico !== "string" || !bruto.telefoneCanonico.trim()) return null;
+  return {
+    tipo: "possivel",
+    telefoneCanonico: bruto.telefoneCanonico.trim(),
+    telefoneExibicao: typeof bruto.telefoneExibicao === "string" && bruto.telefoneExibicao.trim()
+      ? bruto.telefoneExibicao.trim()
+      : null,
+  };
+}
+
 function mensagemDaNota(nota: NotaImovel): MensagemConversa | null {
   if (ehTipoDeReacaoWhatsapp(nota.tipo)) return null;
   const recebida = ehNotaRecebidaNaConversa(nota);
@@ -121,6 +149,7 @@ function mensagemDaNota(nota: NotaImovel): MensagemConversa | null {
     soMidia: ehSoMidia(texto),
     importada: nota.origem === "importacao-evolution",
     atribuicaoPendente: direcao === "recebida" ? atribuicaoPendenteDaNota(nota) : null,
+    origemTelefone: direcao === "recebida" ? origemTelefoneDaNota(nota) : null,
   };
 }
 
@@ -164,6 +193,16 @@ export function conversasDosImoveis(imoveis: Imovel[], hoje: string): ConversaIm
               nivelEmpate: ultimaRecebida.atribuicaoPendente.nivelEmpate,
             }
           : null;
+      const principalCanonico = telefoneCanonico(imovel.proprietarioTelefone);
+      const respostaPorPossivelNumero: OrigemPossivelNumeroConversa | null =
+        ultimaRecebida?.origemTelefone?.tipo === "possivel" &&
+        ultimaRecebida.origemTelefone.telefoneCanonico !== principalCanonico
+          ? {
+              telefoneCanonico: ultimaRecebida.origemTelefone.telefoneCanonico,
+              telefoneExibicao: ultimaRecebida.origemTelefone.telefoneExibicao ?? null,
+              mensagemId: ultimaRecebida.id,
+            }
+          : null;
       return {
         imovel,
         mensagens,
@@ -172,6 +211,7 @@ export function conversasDosImoveis(imoveis: Imovel[], hoje: string): ConversaIm
         emAndamento: ativa && temRecebida,
         naoRespondida: ativa && temEnviada && !temRecebida,
         pendenciaAtribuicao,
+        respostaPorPossivelNumero,
       } satisfies ConversaImovel;
     })
     .filter((conversa): conversa is ConversaImovel => conversa !== null)

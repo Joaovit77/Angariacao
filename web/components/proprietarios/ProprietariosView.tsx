@@ -14,11 +14,22 @@ import {
   type OrdenacaoProprietarios,
 } from "@/lib/calculo/proprietarios";
 import { resumoRetirada } from "@/lib/calculo/retiradaCarteira";
+import {
+  adicionarTelefonesPossiveis,
+  removerTelefonePossivel,
+  ROTULO_STATUS_TELEFONE_POSSIVEL,
+} from "@/lib/calculo/telefonesPossiveis";
 import { todayISO } from "@/lib/datas";
 import { fmtDate, fmtMoney } from "@/lib/formatadores";
+import {
+  alterarStatusTelefonePossivelImovel,
+  promoverTelefonePossivelImovel,
+  salvarTelefonesPossiveisImovel,
+  uid,
+} from "@/lib/mutacoes";
 import { useAppStore } from "@/lib/store";
 import { useRegistrarSuperficieBloqueante } from "@/lib/superficiesBloqueantes";
-import type { Imovel } from "@/lib/tipos";
+import type { Imovel, StatusTelefonePossivel } from "@/lib/tipos";
 import { useUiModal } from "@/lib/uiModal";
 
 function identificadorImovel(imovel: Imovel): string {
@@ -63,6 +74,11 @@ export default function ProprietariosView() {
   const [ordenacao, setOrdenacao] = useState<OrdenacaoProprietarios>("mais-imoveis");
   const [chaveSelecionada, setChaveSelecionada] = useState<string | null>(null);
   const [fichaMobileAberta, setFichaMobileAberta] = useState(false);
+  const [novoPossivelTexto, setNovoPossivelTexto] = useState("");
+  const [novoPossivelRotulo, setNovoPossivelRotulo] = useState("");
+  const [novoPossivelImovelId, setNovoPossivelImovelId] = useState<string>("");
+  const [erroNovoPossivel, setErroNovoPossivel] = useState<string | null>(null);
+  const [salvandoPossivel, setSalvandoPossivel] = useState(false);
   const fichaRef = useRef<HTMLElement | null>(null);
 
   const hoje = todayISO();
@@ -147,6 +163,38 @@ export default function ProprietariosView() {
 
   const imovelPrincipalContato = fichaAtiva?.imoveis[0]?.imovel ?? null;
   const hrefTelefone = telefoneParaHref(fichaAtiva?.telefoneExibicao ?? null);
+
+  async function adicionarPossivelNaFicha() {
+    if (!fichaAtiva || salvandoPossivel) return;
+    const alvoImovel =
+      fichaAtiva.imoveis.find((i) => i.imovel.id === novoPossivelImovelId)?.imovel ??
+      fichaAtiva.imoveis[0]?.imovel;
+    if (!alvoImovel) return;
+
+    const res = adicionarTelefonesPossiveis(
+      alvoImovel.telefonesPossiveis,
+      alvoImovel.proprietarioTelefone,
+      novoPossivelTexto,
+      {
+        rotulo: novoPossivelRotulo,
+        data: hoje,
+        gerarId: uid,
+      },
+    );
+    if (res.erro) {
+      setErroNovoPossivel(res.erro);
+      return;
+    }
+
+    setSalvandoPossivel(true);
+    const ok = await salvarTelefonesPossiveisImovel(alvoImovel.id, res.lista);
+    setSalvandoPossivel(false);
+    if (ok) {
+      setNovoPossivelTexto("");
+      setNovoPossivelRotulo("");
+      setErroNovoPossivel(null);
+    }
+  }
 
   return (
     <section className="proprietarios-view">
@@ -571,6 +619,133 @@ export default function ProprietariosView() {
                     );
                   })}
                 </div>
+              </div>
+
+              {/* Compromissos em aberto na agenda */}
+              <div className="prop-secao">
+                <div className="prop-secao-topo">
+                  <h3>Possíveis números ({fichaAtiva.telefonesPossiveis.length})</h3>
+                </div>
+
+                <div className="possiveis-add-row prop-possiveis-add">
+                  <input
+                    type="text"
+                    value={novoPossivelTexto}
+                    onChange={(e) => {
+                      setNovoPossivelTexto(e.target.value);
+                      if (erroNovoPossivel) setErroNovoPossivel(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void adicionarPossivelNaFicha();
+                      }
+                    }}
+                    placeholder="Adicionar 1 ou vários números (ex.: 43 99999-0000)"
+                    aria-label="Adicionar possível número na ficha"
+                  />
+                  <input
+                    type="text"
+                    className="possiveis-rotulo-input"
+                    value={novoPossivelRotulo}
+                    onChange={(e) => setNovoPossivelRotulo(e.target.value)}
+                    placeholder="Rótulo (opcional)"
+                    aria-label="Rótulo opcional"
+                  />
+                  {fichaAtiva.imoveis.length > 1 && (
+                    <select
+                      className="filter-select prop-possiveis-imovel-select"
+                      value={novoPossivelImovelId || fichaAtiva.imoveis[0]?.imovel.id || ""}
+                      onChange={(e) => setNovoPossivelImovelId(e.target.value)}
+                      aria-label="Imóvel do possível número"
+                    >
+                      {fichaAtiva.imoveis.map(({ imovel: im }) => (
+                        <option key={im.id} value={im.id}>
+                          {identificadorImovel(im)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={salvandoPossivel}
+                    onClick={() => void adicionarPossivelNaFicha()}
+                  >
+                    {salvandoPossivel ? "Salvando..." : "+ Adicionar"}
+                  </button>
+                </div>
+                {erroNovoPossivel && <p className="possiveis-erro">{erroNovoPossivel}</p>}
+
+                {fichaAtiva.telefonesPossiveis.length === 0 ? (
+                  <p className="prop-secao-vazio">
+                    Nenhum possível número alternativo salvo ainda. Use o campo acima para registrar números da prospecção sem sobrescrever o principal.
+                  </p>
+                ) : (
+                  <div className="possiveis-lista">
+                    {fichaAtiva.telefonesPossiveis.map(({ item, imovel: im }) => {
+                      const hrefPossivel = telefoneParaHref(item.telefone);
+                      return (
+                        <div key={`${im.id}-${item.id}`} className={`possivel-item status-${item.status}`}>
+                          <div className="possivel-item-info">
+                            <span className="possivel-numero">{item.telefone}</span>
+                            {item.rotulo && <span className="possivel-rotulo">{item.rotulo}</span>}
+                            {fichaAtiva.totalImoveis > 1 && (
+                              <span className="possivel-imovel-tag">{identificadorImovel(im)}</span>
+                            )}
+                            <span className={`possivel-status-badge status-${item.status}`}>
+                              {ROTULO_STATUS_TELEFONE_POSSIVEL[item.status]}
+                            </span>
+                          </div>
+                          <div className="possivel-item-acoes">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-secondary"
+                              onClick={() => void promoverTelefonePossivelImovel(im.id, { id: item.id })}
+                            >
+                              Tornar principal
+                            </button>
+                            <select
+                              className="possivel-status-select"
+                              value={item.status}
+                              aria-label={`Status de ${item.telefone}`}
+                              onChange={(e) =>
+                                void alterarStatusTelefonePossivelImovel(
+                                  im.id,
+                                  item.id,
+                                  e.target.value as StatusTelefonePossivel,
+                                )
+                              }
+                            >
+                              <option value="a-testar">A testar</option>
+                              <option value="confirmado">Confirmado</option>
+                              <option value="errado">Errado / sem WhatsApp</option>
+                            </select>
+                            {hrefPossivel && (
+                              <a href={hrefPossivel} className="btn btn-sm btn-secondary">
+                                Ligar
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              className="possivel-remover"
+                              title="Remover possível número"
+                              aria-label={`Remover ${item.telefone}`}
+                              onClick={() =>
+                                void salvarTelefonesPossiveisImovel(
+                                  im.id,
+                                  removerTelefonePossivel(im.telefonesPossiveis, item.id),
+                                )
+                              }
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Compromissos em aberto na agenda */}

@@ -10,10 +10,11 @@
    aluguel) é inventado.
    ================================================================ */
 import { STATUS_TERMINAL_NEGATIVE } from "../constantes";
-import type { AgendaItem, Imovel } from "../tipos";
+import type { AgendaItem, Imovel, TelefonePossivelImovel } from "../tipos";
 import { mensagensDaConversa } from "./conversas";
 import { semAcento } from "./filtros";
 import { ultimoMovimentoISO } from "./motor";
+import { ordenarTelefonesPossiveis } from "./telefonesPossiveis";
 import { telefoneCanonico } from "./webhookWhatsapp";
 
 const TERMINAIS_NEGATIVOS: readonly string[] = STATUS_TERMINAL_NEGATIVE;
@@ -34,6 +35,11 @@ export interface CompromissoProprietario {
   item: AgendaItem;
   imovel: Imovel;
   atrasado: boolean;
+}
+
+export interface TelefonePossivelProprietario {
+  item: TelefonePossivelImovel;
+  imovel: Imovel;
 }
 
 export interface ImovelDoProprietario {
@@ -74,6 +80,8 @@ export interface FichaProprietario {
   ultimaMensagemEm: string | null;
   /** Compromissos abertos (`!done`) ligados a qualquer imóvel deste proprietário. */
   compromissosAbertos: CompromissoProprietario[];
+  /** Possíveis números cadastrados nos imóveis deste proprietário. */
+  telefonesPossiveis: TelefonePossivelProprietario[];
 }
 
 export interface ResumoProprietarios {
@@ -185,6 +193,10 @@ function textoBuscaDaFicha(ficha: FichaProprietario): { texto: string; digitos: 
     ficha.telefoneExibicao || "",
     ficha.telefoneCanonico || "",
   ];
+  const digitosPartes: string[] = [
+    ficha.telefoneExibicao || "",
+    ficha.telefoneCanonico || "",
+  ];
   for (const { imovel } of ficha.imoveis) {
     if (imovel.codigo) partes.push(imovel.codigo);
     if (imovel.referenciaCrm) partes.push(imovel.referenciaCrm);
@@ -194,10 +206,15 @@ function textoBuscaDaFicha(ficha: FichaProprietario): { texto: string; digitos: 
     if (imovel.unidade) partes.push(imovel.unidade);
     if (imovel.cidade) partes.push(imovel.cidade);
     if (imovel.proprietarioTelefone) partes.push(imovel.proprietarioTelefone);
+    for (const possivel of imovel.telefonesPossiveis || []) {
+      partes.push(possivel.telefone);
+      if (possivel.rotulo) partes.push(possivel.rotulo);
+      digitosPartes.push(possivel.telefone, possivel.telefoneCanonico || "");
+    }
   }
   return {
     texto: semAcento(partes.join(" ")),
-    digitos: soDigitos(`${ficha.telefoneExibicao || ""} ${ficha.telefoneCanonico || ""}`),
+    digitos: soDigitos(digitosPartes.join(" ")),
   };
 }
 
@@ -286,6 +303,7 @@ export function listarProprietarios(
     let ultimaMensagemEm: string | null = null;
 
     const compromissosAbertos: CompromissoProprietario[] = [];
+    const telefonesPossiveis: TelefonePossivelProprietario[] = [];
 
     const itensImoveis: ImovelDoProprietario[] = lista.map((imovel) => {
       const categoria = categoriaDoImovel(imovel);
@@ -322,6 +340,10 @@ export function listarProprietarios(
           imovel,
           atrasado: Boolean(hoje && item.date && item.date < hoje),
         });
+      }
+
+      for (const possivel of ordenarTelefonesPossiveis(imovel.telefonesPossiveis)) {
+        telefonesPossiveis.push({ item: possivel, imovel });
       }
 
       return {
@@ -375,6 +397,7 @@ export function listarProprietarios(
       imovelConversaId,
       ultimaMensagemEm,
       compromissosAbertos,
+      telefonesPossiveis,
     });
   }
 

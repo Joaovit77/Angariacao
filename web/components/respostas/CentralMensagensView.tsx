@@ -18,6 +18,10 @@ import {
 import { mapaOutrosImoveisPorId } from "@/lib/calculo/contextoProprietario";
 import { conversaSelecionadaEstavel } from "@/lib/calculo/estabilidadeMensagens";
 import { resumoRetirada } from "@/lib/calculo/retiradaCarteira";
+import {
+  ordenarTelefonesPossiveis,
+  ROTULO_STATUS_TELEFONE_POSSIVEL,
+} from "@/lib/calculo/telefonesPossiveis";
 import { aplicarModeloUsuario, linkWhatsapp, mensagemFalhaEnvio } from "@/lib/calculo/whatsapp";
 import { todayISO } from "@/lib/datas";
 import { deveOferecerEnsinoAposFeedback } from "@/lib/ensinarIaAcoes";
@@ -31,7 +35,7 @@ import {
   type ReferenciaSugestaoIa,
 } from "@/lib/ia/feedback";
 import { imoveisComAgendamentoAtivo } from "@/lib/mensagensAgendadas";
-import { marcarRespostasLidas, recarregarEstado } from "@/lib/mutacoes";
+import { marcarRespostasLidas, promoverTelefonePossivelImovel, recarregarEstado } from "@/lib/mutacoes";
 import { useAppStore } from "@/lib/store";
 import { toast } from "@/lib/toast";
 import { useMensagensAgendadas } from "@/lib/useMensagensAgendadas";
@@ -685,6 +689,34 @@ function Contexto({
           </section>
         ) : null}
 
+        {(imovel.telefonesPossiveis?.length ?? 0) > 0 ? (
+          <section className="mensagens-contexto-secao" aria-label="Possíveis números do imóvel">
+            <h3>Possíveis números ({imovel.telefonesPossiveis?.length})</h3>
+            <div className="mensagens-possiveis-lista">
+              {ordenarTelefonesPossiveis(imovel.telefonesPossiveis).map((item) => (
+                <div key={item.id} className={`mensagens-possivel-item status-${item.status}`}>
+                  <div className="mensagens-possivel-topo">
+                    <strong>{item.telefone}</strong>
+                    <span className={`possivel-status-badge status-${item.status}`}>
+                      {ROTULO_STATUS_TELEFONE_POSSIVEL[item.status]}
+                    </span>
+                  </div>
+                  {item.rotulo ? <small>{item.rotulo}</small> : null}
+                  {item.status !== "errado" ? (
+                    <button
+                      type="button"
+                      className="mensagens-possivel-promover"
+                      onClick={() => void promoverTelefonePossivelImovel(imovel.id, { id: item.id })}
+                    >
+                      Tornar principal
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         <section className="mensagens-contexto-secao negociacao">
           <h3>Negociação</h3>
           <div className="mensagens-contexto-grade">
@@ -792,38 +824,85 @@ function ConversaSelecionada({
       <Timeline
         conversa={conversa}
         bannerPendencia={
-          conversa.pendenciaAtribuicao ? (
-            <div className="mensagens-banner-pendencia" role="status">
-              <strong>
-                Mensagem ambígua entre {conversa.pendenciaAtribuicao.candidatos.length} imóveis deste proprietário
-              </strong>
-              <p>
-                Ações automáticas (retirada, encerramento e agenda) foram seguradas para evitar alterar o imóvel
-                errado. Confira de qual imóvel se trata:
-              </p>
-              {candidatosPendencia.length > 0 ? (
-                <div className="mensagens-banner-candidatos">
-                  {candidatosPendencia.map((candidato) => {
-                    const temConversa = idsComConversa.has(candidato.id);
-                    const atual = candidato.id === conversa.imovel.id;
-                    return (
-                      <button
-                        key={candidato.id}
-                        type="button"
-                        onClick={() =>
-                          atual || !temConversa
-                            ? abrirModal("imovel", candidato.id)
-                            : aoSelecionarConversa(candidato.id)
-                        }
-                      >
-                        {codigoImovel(candidato)} · {candidato.retirado ? "Retirado" : candidato.status}
-                        {atual ? " (atual · abrir cadastro)" : temConversa ? " · abrir conversa" : " · abrir cadastro"}
-                      </button>
-                    );
-                  })}
+          conversa.pendenciaAtribuicao || conversa.respostaPorPossivelNumero ? (
+            <>
+              {conversa.respostaPorPossivelNumero ? (
+                <div className="mensagens-banner-possivel" role="status">
+                  <strong>
+                    Resposta recebida por um possível número (
+                    {conversa.respostaPorPossivelNumero.telefoneExibicao ||
+                      conversa.respostaPorPossivelNumero.telefoneCanonico}
+                    )
+                  </strong>
+                  <p>
+                    Este número respondeu no WhatsApp mas ainda não é o telefone principal deste imóvel.
+                  </p>
+                  <div className="mensagens-banner-candidatos">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void promoverTelefonePossivelImovel(conversa.imovel.id, {
+                          telefone:
+                            conversa.respostaPorPossivelNumero?.telefoneExibicao ||
+                            conversa.respostaPorPossivelNumero?.telefoneCanonico,
+                        })
+                      }
+                    >
+                      Promover para Principal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void promoverTelefonePossivelImovel(
+                          conversa.imovel.id,
+                          {
+                            telefone:
+                              conversa.respostaPorPossivelNumero?.telefoneExibicao ||
+                              conversa.respostaPorPossivelNumero?.telefoneCanonico,
+                          },
+                          { marcarAnteriorErrado: true },
+                        )
+                      }
+                    >
+                      Promover e marcar antigo como errado
+                    </button>
+                  </div>
                 </div>
               ) : null}
-            </div>
+              {conversa.pendenciaAtribuicao ? (
+                <div className="mensagens-banner-pendencia" role="status">
+                  <strong>
+                    Mensagem ambígua entre {conversa.pendenciaAtribuicao.candidatos.length} imóveis deste proprietário
+                  </strong>
+                  <p>
+                    Ações automáticas (retirada, encerramento e agenda) foram seguradas para evitar alterar o imóvel
+                    errado. Confira de qual imóvel se trata:
+                  </p>
+                  {candidatosPendencia.length > 0 ? (
+                    <div className="mensagens-banner-candidatos">
+                      {candidatosPendencia.map((candidato) => {
+                        const temConversa = idsComConversa.has(candidato.id);
+                        const atual = candidato.id === conversa.imovel.id;
+                        return (
+                          <button
+                            key={candidato.id}
+                            type="button"
+                            onClick={() =>
+                              atual || !temConversa
+                                ? abrirModal("imovel", candidato.id)
+                                : aoSelecionarConversa(candidato.id)
+                            }
+                          >
+                            {codigoImovel(candidato)} · {candidato.retirado ? "Retirado" : candidato.status}
+                            {atual ? " (atual · abrir cadastro)" : temConversa ? " · abrir conversa" : " · abrir cadastro"}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </>
           ) : null
         }
         aoAbrirWhatsapp={() => whatsapp && window.open(whatsapp, "_blank", "noopener")}

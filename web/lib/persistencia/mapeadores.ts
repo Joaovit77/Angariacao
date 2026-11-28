@@ -13,9 +13,10 @@
    currentUser do app antigo.
    ================================================================ */
 import { FINALIDADES_IMOVEL, MOTIVOS_RETIRADA, ORIGENS_LEGADAS, type FinalidadeImovel, type MotivoRetirada } from "../constantes";
-import type { Abordagem, AgendaItem, AnuncioCentralVisualizado, Imovel, NotaImovel, Protocolo, StatusHistoryEntry, Tentativa } from "../tipos";
+import type { Abordagem, AgendaItem, AnuncioCentralVisualizado, Imovel, NotaImovel, Protocolo, StatusHistoryEntry, TelefonePossivelImovel, Tentativa } from "../tipos";
 import { ehTipoProtocolo, tipoProtocoloOuPadrao, type TipoProtocolo } from "../protocolos";
 import type { PortalAngariacao } from "../calculo/centralAngariacao";
+import { normalizarTelefonesPossiveis } from "../calculo/telefonesPossiveis";
 
 /** Linha da tabela `imoveis` como o Supabase retorna/aceita. */
 export interface DbImovelRow {
@@ -43,6 +44,8 @@ export interface DbImovelRow {
   valor_condominio: number | string | null;
   proprietario_nome: string | null;
   proprietario_telefone: string | null;
+  /** Opcional: ausente em linhas anteriores à migration 20261128110000. */
+  telefones_possiveis?: TelefonePossivelImovel[] | null;
   forma_abordagem: string | null;
   origem_imovel: string | null;
   anuncio_idade_dias: number | null;
@@ -263,6 +266,9 @@ export function toDbImovel(i: Imovel, userId: string): Omit<DbImovelRow, "create
     ...(i.valorVenda !== undefined ? { valor_venda: i.valorVenda } : {}),
     ...(i.areaUtilM2 !== undefined ? { area_util_m2: i.areaUtilM2 } : {}),
     ...(i.areaTotalM2 !== undefined ? { area_total_m2: i.areaTotalM2 } : {}),
+    ...(i.telefonesPossiveis !== undefined
+      ? { telefones_possiveis: normalizarTelefonesPossiveis(i.telefonesPossiveis, i.proprietarioTelefone) }
+      : {}),
     // `vendido_em` nunca entra aqui: quem o grava é a ação própria de Vendido
     // (IV-5). Os dados da retirada também não: só a retirada os escreve.
   };
@@ -363,6 +369,9 @@ export function fromDbImovel(r: DbImovelRow): Imovel {
     ...("valor_venda" in r ? { valorVenda: valorVendaDoBanco(r.valor_venda) } : {}),
     ...("area_util_m2" in r ? { areaUtilM2: areaPositivaDoBanco(r.area_util_m2) } : {}),
     ...("area_total_m2" in r ? { areaTotalM2: areaPositivaDoBanco(r.area_total_m2) } : {}),
+    ...("telefones_possiveis" in r
+      ? { telefonesPossiveis: normalizarTelefonesPossiveis(r.telefones_possiveis, r.proprietario_telefone) }
+      : {}),
     vendidoEm: r.vendido_em || null,
     // null, nunca "": o resto do app testa este campo por verdade/falsidade
     // para decidir se o imóvel é uma unidade desdobrada.
@@ -380,6 +389,7 @@ export function fromDbImovel(r: DbImovelRow): Imovel {
 export const CAMPOS_IMOVEL_SEM_ESCRITA_GARANTIDA = [
   { coluna: "finalidade", campo: "finalidade", gravavel: true },
   { coluna: "valor_venda", campo: "valorVenda", gravavel: true },
+  { coluna: "telefones_possiveis", campo: "telefonesPossiveis", gravavel: true },
   { coluna: "vendido_em", campo: "vendidoEm", gravavel: false },
   { coluna: "retirado_em", campo: "retiradoEm", gravavel: false },
   { coluna: "retirado_motivo", campo: "retiradoMotivo", gravavel: false },

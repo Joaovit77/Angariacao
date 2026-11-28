@@ -49,6 +49,12 @@ import {
   type DadosNovaRetirada,
   type DadosRetirada,
 } from "./calculo/retiradaCarteira";
+import {
+  alterarStatusTelefonePossivel,
+  normalizarTelefonesPossiveis,
+  promoverTelefoneParaPrincipal,
+} from "./calculo/telefonesPossiveis";
+import { telefoneCanonico } from "./calculo/webhookWhatsapp";
 import { useCelebracao } from "./celebracao";
 import { MAX_PROTOCOLO_CHARS } from "./calculo/ia";
 import { ehTipoProtocolo } from "./protocolos";
@@ -66,7 +72,7 @@ import { apagarProspeccaoDoUsuario } from "./prospeccao";
 import { useProspeccao } from "./useProspeccao";
 import { useAppStore } from "./store";
 import { toast } from "./toast";
-import type { Abordagem, AgendaItem, AnuncioCentralVisualizado, Imovel, Meta, NotaImovel, Protocolo, Tentativa, UserConfig, WhatsappModelo } from "./tipos";
+import type { Abordagem, AgendaItem, AnuncioCentralVisualizado, Imovel, Meta, NotaImovel, Protocolo, StatusTelefonePossivel, TelefonePossivelImovel, Tentativa, UserConfig, WhatsappModelo } from "./tipos";
 
 export function uid(): string {
   return crypto.randomUUID();
@@ -232,6 +238,9 @@ export async function salvarImovel(
        em silêncio, um imóvel que saiu dela. Quem muda a marca de propósito
        usa `definirRetiradoDaCarteira`. */
     if (data.retirado === undefined) data.retirado = existing.retirado;
+    if (data.telefonesPossiveis === undefined && existing.telefonesPossiveis !== undefined) {
+      data.telefonesPossiveis = existing.telefonesPossiveis;
+    }
   }
 
   // Se foi definida uma data de retomada e a pessoa pediu lembrete,
@@ -282,6 +291,25 @@ export async function salvarImovel(
   if (error) {
     toast("Não foi possível salvar: " + error.message, "error");
     return { ok: false, criado: false };
+  }
+
+  // Quando o telefone principal mudou num imóvel já existente, sincroniza o
+  // canal ativo na camada relacional (`contatos_telefones`) para o webhook e
+  // os vínculos passarem a reconhecer o novo número imediatamente.
+  if (existing && data.proprietarioTelefone?.trim()) {
+    const telAntes = telefoneCanonico(existing.proprietarioTelefone);
+    const telDepois = telefoneCanonico(data.proprietarioTelefone);
+    if (telDepois && telDepois !== telAntes) {
+      try {
+        await supabase.rpc("sincronizar_telefone_principal_contato", {
+          p_imovel_id: data.id,
+          p_novo_telefone: data.proprietarioTelefone.trim(),
+          p_marcar_anterior_errado: false,
+        });
+      } catch {
+        // Compatibilidade enquanto a migration não estiver aplicada no ambiente.
+      }
+    }
   }
 
   let novaAgenda = agenda;
@@ -1651,4 +1679,119 @@ export async function importarImoveis(
   const { imoveis } = useAppStore.getState();
   useAppStore.getState().setImoveis([...imoveis, ...novos]);
   return { ok: true, gravados: novos.length };
+}
+
+/* ----------------------------------------------------------------
+   POSSÍVEIS NÚMEROS DO IMÓVEL (prospecção)
+
+   Escrita sempre no Supabase primeiro, depois store local. Quando um
+   número é promovido para Principal, também sincroniza o canal ativo
+   em `contatos_telefones` via RPC dedicada para o webhook reconhecer
+   o novo número imediatamente sem perder o histórico do anterior.
+   ---------------------------------------------------------------- */
+
+export async function salvarTelefonesPossiveisImovel(
+  imovelId: string,
+  telefonesPossiveis: TelefonePossivelImovel[],
+): Promise<boolean> {
+  const { imoveis, setImoveis } = useAppStore.getState();
+  const alvo = imoveis.find((i) => i.id === imovelId);
+  if (!alvo) return false;
+
+  const normalizados = normalizarTelefonesPossiveis(telefonesPossiveis, alvo.proprietarioTelefone);
+  const { error } = await getSupabase()
+    .from("imoveis")
+    .update({ telefones_possiveis: normalizados })
+    .eq("id", imovelId);
+
+  if (error) {
+    toast("Não foi possível salvar os possíveis números: " + error.message, "error");
+    return false;
+  }
+
+  setImoveis(imoveis.map((i) => (i.id === imovelId ? { ...i, telefonesPossiveis: normalizados } : i)));
+  return true;
+}
+
+export async function alterarStatusTelefonePossivelImovel(
+  imovelId: string,
+  telefoneId: string,
+  novoStatus: StatusTelefonePossivel,
+): Promise<boolean> {
+  const { imoveis } = useAppStore.getState();
+  const alvo = imoveis.find((i) => i.id === imovelId);
+  if (!alvo) return false;
+  const atualizada = alterarStatusTelefonePossivel(alvo.telefonesPossiveis, telefoneId, novoStatus, todayISO());
+  const ok = await salvarTelefonesPossiveisImovel(imovelId, atualizada);
+  if (ok) {
+    toast(
+      novoStatus === "errado"
+        ? "Número marcado como errado / sem WhatsApp."
+        : novoStatus === "confirmado"
+          ? "Número marcado como confirmado."
+          : "Número marcado como a testar.",
+    );
+  }
+  return ok;
+}
+
+export async function promoverTelefonePossivelImovel(
+  imovelId: string,
+  alvo: { id?: string; telefone?: string },
+  opcoes?: { marcarAnteriorErrado?: boolean },
+): Promise<boolean> {
+  const { imoveis, setImoveis } = useAppStore.getState();
+  const imovel = imoveis.find((i) => i.id === imovelId);
+  if (!imovel) return false;
+
+  const resultado = promoverTelefoneParaPrincipal(
+    imovel.proprietarioTelefone,
+    imovel.telefonesPossiveis,
+    alvo,
+    {
+      statusAnterior: opcoes?.marcarAnteriorErrado ? "errado" : "a-testar",
+      rotuloAnterior: "Anterior",
+      data: todayISO(),
+      gerarId: uid,
+    },
+  );
+  if (!resultado) return false;
+
+  const supabase = getSupabase();
+  const { error } = await supabase
+    .from("imoveis")
+    .update({
+      proprietario_telefone: resultado.novoPrincipal,
+      telefones_possiveis: resultado.novaLista,
+    })
+    .eq("id", imovelId);
+
+  if (error) {
+    toast("Não foi possível promover o telefone: " + error.message, "error");
+    return false;
+  }
+
+  try {
+    await supabase.rpc("sincronizar_telefone_principal_contato", {
+      p_imovel_id: imovelId,
+      p_novo_telefone: resultado.novoPrincipal,
+      p_marcar_anterior_errado: !!opcoes?.marcarAnteriorErrado,
+    });
+  } catch {
+    // Mantém compatibilidade caso a RPC ainda não exista no banco.
+  }
+
+  setImoveis(
+    imoveis.map((i) =>
+      i.id === imovelId
+        ? {
+            ...i,
+            proprietarioTelefone: resultado.novoPrincipal,
+            telefonesPossiveis: resultado.novaLista,
+          }
+        : i,
+    ),
+  );
+  toast("Telefone promovido para Principal.");
+  return true;
 }

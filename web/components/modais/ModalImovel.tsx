@@ -37,6 +37,16 @@ import { canonizarValor, distintosCanonizados, nomeProprio } from "@/lib/normali
 import { canalObservado } from "@/lib/calculo/abordagens";
 import { urlInvestigadorDoImovel } from "@/lib/calculo/contextoInvestigador";
 import { nomeSugeridoDoProprietario, outrosImoveisPorTelefone } from "@/lib/calculo/contextoProprietario";
+import {
+  adicionarTelefonesPossiveis,
+  alterarStatusTelefonePossivel,
+  normalizarTelefonesPossiveis,
+  ordenarTelefonesPossiveis,
+  promoverTelefoneParaPrincipal,
+  removerTelefonePossivel,
+  ROTULO_STATUS_TELEFONE_POSSIVEL,
+} from "@/lib/calculo/telefonesPossiveis";
+import { telefoneCanonico } from "@/lib/calculo/webhookWhatsapp";
 import { podeDesdobrar } from "@/lib/calculo/desdobramento";
 import { descreverDuplicados, imoveisDuplicados } from "@/lib/calculo/duplicidade";
 import { unidadesDesdobradas } from "@/lib/calculo/motor";
@@ -53,6 +63,7 @@ import { useAppStore } from "@/lib/store";
 import { toast } from "@/lib/toast";
 import { useUiModal, type PromocaoDoGarimpo } from "@/lib/uiModal";
 import { useCidadePadraoDaConta } from "@/lib/useCidadePadraoDaConta";
+import type { StatusTelefonePossivel, TelefonePossivelImovel } from "@/lib/tipos";
 import type { Imovel, StatusHistoryEntry } from "@/lib/tipos";
 
 const MiniMapa = dynamic(() => import("./MiniMapa"), { ssr: false });
@@ -162,6 +173,14 @@ export default function ModalImovel({ id, promocao }: { id?: string; promocao?: 
   const [concorrenteTermo, setConcorrenteTermo] = useState("");
   const [proprietarioNome, setProprietarioNome] = useState(imovel?.proprietarioNome ?? "");
   const [proprietarioTelefone, setProprietarioTelefone] = useState(imovel?.proprietarioTelefone ?? "");
+  const [telefonesPossiveis, setTelefonesPossiveis] = useState<TelefonePossivelImovel[]>(
+    () => normalizarTelefonesPossiveis(imovel?.telefonesPossiveis, imovel?.proprietarioTelefone),
+  );
+  const [novoTelefonePossivel, setNovoTelefonePossivel] = useState("");
+  const [novoRotuloPossivel, setNovoRotuloPossivel] = useState("");
+  const [erroTelefonePossivel, setErroTelefonePossivel] = useState<string | null>(null);
+  const [guardarAnteriorAoTrocar, setGuardarAnteriorAoTrocar] = useState(true);
+  const [marcarAnteriorComoErrado, setMarcarAnteriorComoErrado] = useState(false);
   // A forma de abordagem não é chute: quando o imóvel já tem tentativa
   // registrada (um WhatsApp enviado pelo painel, por exemplo), o canal dela é o
   // que de fato aconteceu. O valor gravado manda; o histórico entra só quando o
@@ -455,6 +474,31 @@ export default function ModalImovel({ id, promocao }: { id?: string; promocao?: 
         ? []
         : [{ status: "Novo contato", date: dataAngariacao, userId: usuario.id, source: "usuario" }];
 
+    const telefoneOriginal = (imovel?.proprietarioTelefone || "").trim();
+    const telefoneNovo = proprietarioTelefone.trim();
+    const telMudouNaEdicao =
+      Boolean(imovel && telefoneOriginal) &&
+      telefoneCanonico(telefoneOriginal) !== telefoneCanonico(telefoneNovo) &&
+      telefoneOriginal !== telefoneNovo;
+
+    let listaPossiveisFinal = telefonesPossiveis;
+    if (telMudouNaEdicao && guardarAnteriorAoTrocar) {
+      const adicionado = adicionarTelefonesPossiveis(
+        listaPossiveisFinal,
+        telefoneNovo,
+        telefoneOriginal,
+        {
+          rotulo: "Anterior",
+          status: marcarAnteriorComoErrado ? "errado" : "a-testar",
+          data: todayISO(),
+          gerarId: uid,
+        },
+      );
+      listaPossiveisFinal = adicionado.lista;
+    } else {
+      listaPossiveisFinal = normalizarTelefonesPossiveis(listaPossiveisFinal, telefoneNovo);
+    }
+
     const data: Imovel = {
       id: imovel ? imovel.id : uid(),
       codigo: codigo.trim(),
@@ -494,6 +538,7 @@ export default function ModalImovel({ id, promocao }: { id?: string; promocao?: 
       // campo (Enter) o pularia. Idempotente, então não desfaz correção manual.
       proprietarioNome: nomeProprio(proprietarioNome),
       proprietarioTelefone: proprietarioTelefone.trim(),
+      telefonesPossiveis: listaPossiveisFinal,
       formaAbordagem,
       origemImovel,
       imobiliariaConcorrente: imobiliariaCanon,
@@ -999,7 +1044,7 @@ export default function ModalImovel({ id, promocao }: { id?: string; promocao?: 
               />
             </div>
             <div className="field-group">
-              <label>Telefone</label>
+              <label>Telefone principal</label>
               <input
                 type="tel"
                 value={proprietarioTelefone ?? ""}
@@ -1007,6 +1052,171 @@ export default function ModalImovel({ id, promocao }: { id?: string; promocao?: 
                 placeholder="(43) 9...."
               />
             </div>
+          </div>
+          {(() => {
+            const anterior = (imovel?.proprietarioTelefone || "").trim();
+            const atual = (proprietarioTelefone || "").trim();
+            const mudou =
+              Boolean(imovel && anterior) &&
+              telefoneCanonico(anterior) !== telefoneCanonico(atual) &&
+              anterior !== atual;
+            if (!mudou) return null;
+            return (
+              <div className="possiveis-troca-aviso" role="status">
+                <label className="possiveis-check">
+                  <input
+                    type="checkbox"
+                    checked={guardarAnteriorAoTrocar}
+                    onChange={(e) => setGuardarAnteriorAoTrocar(e.target.checked)}
+                  />
+                  <span>
+                    Guardar o número anterior (<b>{anterior}</b>) em possíveis números ao salvar
+                  </span>
+                </label>
+                {guardarAnteriorAoTrocar && (
+                  <label className="possiveis-check sub">
+                    <input
+                      type="checkbox"
+                      checked={marcarAnteriorComoErrado}
+                      onChange={(e) => setMarcarAnteriorComoErrado(e.target.checked)}
+                    />
+                    <span>Marcar o número anterior como errado / sem WhatsApp</span>
+                  </label>
+                )}
+              </div>
+            );
+          })()}
+          <div className="possiveis-box">
+            <div className="possiveis-head">
+              <strong>Possíveis números ({telefonesPossiveis.length})</strong>
+              <small>Cole um ou vários números separados por vírgula ou quebra de linha</small>
+            </div>
+            <div className="possiveis-add-row">
+              <input
+                type="text"
+                value={novoTelefonePossivel}
+                onChange={(e) => {
+                  setNovoTelefonePossivel(e.target.value);
+                  if (erroTelefonePossivel) setErroTelefonePossivel(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    const res = adicionarTelefonesPossiveis(
+                      telefonesPossiveis,
+                      proprietarioTelefone,
+                      novoTelefonePossivel,
+                      { rotulo: novoRotuloPossivel, data: todayISO(), gerarId: uid },
+                    );
+                    if (res.erro) {
+                      setErroTelefonePossivel(res.erro);
+                    } else {
+                      setTelefonesPossiveis(res.lista);
+                      setNovoTelefonePossivel("");
+                      setNovoRotuloPossivel("");
+                      setErroTelefonePossivel(null);
+                    }
+                  }
+                }}
+                placeholder="(43) 99999-0000, (43) 98888-1111..."
+                aria-label="Adicionar possível número"
+              />
+              <input
+                type="text"
+                className="possiveis-rotulo-input"
+                value={novoRotuloPossivel}
+                onChange={(e) => setNovoRotuloPossivel(e.target.value)}
+                placeholder="Rótulo (ex.: Copel, esposa)"
+                aria-label="Rótulo opcional do possível número"
+              />
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  const res = adicionarTelefonesPossiveis(
+                    telefonesPossiveis,
+                    proprietarioTelefone,
+                    novoTelefonePossivel,
+                    { rotulo: novoRotuloPossivel, data: todayISO(), gerarId: uid },
+                  );
+                  if (res.erro) {
+                    setErroTelefonePossivel(res.erro);
+                  } else {
+                    setTelefonesPossiveis(res.lista);
+                    setNovoTelefonePossivel("");
+                    setNovoRotuloPossivel("");
+                    setErroTelefonePossivel(null);
+                  }
+                }}
+              >
+                + Adicionar
+              </button>
+            </div>
+            {erroTelefonePossivel && <p className="possiveis-erro">{erroTelefonePossivel}</p>}
+            {telefonesPossiveis.length > 0 && (
+              <div className="possiveis-lista">
+                {ordenarTelefonesPossiveis(telefonesPossiveis).map((item) => (
+                  <div key={item.id} className={`possivel-item status-${item.status}`}>
+                    <div className="possivel-item-info">
+                      <span className="possivel-numero">{item.telefone}</span>
+                      {item.rotulo && <span className="possivel-rotulo">{item.rotulo}</span>}
+                      <span className={`possivel-status-badge status-${item.status}`}>
+                        {ROTULO_STATUS_TELEFONE_POSSIVEL[item.status]}
+                      </span>
+                    </div>
+                    <div className="possivel-item-acoes">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-secondary"
+                        title="Promover este número para Telefone principal (o anterior fica salvo nesta lista)"
+                        onClick={() => {
+                          const res = promoverTelefoneParaPrincipal(
+                            proprietarioTelefone,
+                            telefonesPossiveis,
+                            { id: item.id },
+                            { statusAnterior: "a-testar", rotuloAnterior: "Anterior", data: todayISO(), gerarId: uid },
+                          );
+                          if (!res) return;
+                          setProprietarioTelefone(res.novoPrincipal);
+                          setTelefonesPossiveis(res.novaLista);
+                          setGuardarAnteriorAoTrocar(false);
+                        }}
+                      >
+                        Tornar principal
+                      </button>
+                      <select
+                        className="possivel-status-select"
+                        value={item.status}
+                        aria-label={`Status do número ${item.telefone}`}
+                        onChange={(e) =>
+                          setTelefonesPossiveis(
+                            alterarStatusTelefonePossivel(
+                              telefonesPossiveis,
+                              item.id,
+                              e.target.value as StatusTelefonePossivel,
+                              todayISO(),
+                            ),
+                          )
+                        }
+                      >
+                        <option value="a-testar">A testar</option>
+                        <option value="confirmado">Confirmado</option>
+                        <option value="errado">Errado / sem WhatsApp</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="possivel-remover"
+                        title="Remover da lista"
+                        aria-label={`Remover ${item.telefone}`}
+                        onClick={() => setTelefonesPossiveis(removerTelefonePossivel(telefonesPossiveis, item.id))}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           {(() => {
             const outros = outrosImoveisPorTelefone(proprietarioTelefone, imoveis, imovel?.id ?? null);

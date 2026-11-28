@@ -114,6 +114,7 @@ import {
   type PersistenciaConta,
 } from "@/lib/servidor/historicoWhatsapp";
 import { ehImovelTerminalParaAtribuicao } from "@/lib/calculo/atribuicaoMensagem";
+import { encontrarPossivelNumeroAtivo } from "@/lib/calculo/telefonesPossiveis";
 import {
   avaliarPortaoEfeitos,
   EFEITOS_PORTAO,
@@ -122,7 +123,7 @@ import {
   type VereditoEfeito,
 } from "@/lib/calculo/portaoEfeitos";
 import { agoraISOComHora, agoraISOComSegundos, agoraTimestamp, dataOperacionalDeTimestamp, todayISO } from "@/lib/datas";
-import type { NotaImovel, StatusHistoryEntry, Tentativa } from "@/lib/tipos";
+import type { NotaImovel, StatusHistoryEntry, TelefonePossivelImovel, Tentativa } from "@/lib/tipos";
 
 /* --- Log sem conteúdo -------------------------------------------------------
    A primeira versão desta rota registrava o payload inteiro, para descobrirmos
@@ -400,6 +401,8 @@ type ImovelOperacional = {
   /** Só o encerramento automático lê: imóvel retirado nunca é encerrado
       pela resposta (ver `encerramentoPorResposta`). */
   retirado: boolean | null;
+  /** Presente apenas quando o casamento ocorreu via `telefones_possiveis_canonicos`. */
+  telefones_possiveis?: TelefonePossivelImovel[] | null;
 };
 
 const COLUNAS_IMOVEL_OPERACIONAL = "id, codigo, endereco, tentativas, status, status_history, notas, retirado";
@@ -616,10 +619,11 @@ export async function POST(
   }
   const userId = dono.user_id as string;
 
-  // 3. Este telefone é de algum imóvel DELE? Este é o filtro que separa
-  //    proprietário de todo o resto do WhatsApp da imobiliária. Quem não
-  //    está na carteira simplesmente não existe para esta rota.
-  const { data: imoveis, error: erroImovel } = await supabase
+  // 3. Este telefone é de algum imóvel DELE? Primeiro procura pelo telefone
+  //    principal (`proprietario_telefone_canonico`). Se não achar, verifica
+  //    se o remetente está na lista de "possíveis números" ativos (não
+  //    marcados como `errado`) de algum imóvel da conta.
+  const { data: imoveisPrincipais, error: erroImovel } = await supabase
     .from("imoveis")
     // `notas` entra pelo contexto bidirecional da classificação (passo 5):
     // esta leitura acontece ANTES de a nota desta mensagem ser gravada, então
@@ -635,6 +639,27 @@ export async function POST(
     console.error("Webhook do WhatsApp: falha ao buscar o imóvel:", erroImovel.message);
     return Response.json({ ok: true });
   }
+
+  let imoveis = imoveisPrincipais;
+  let casouPorPossivelNumero = false;
+  if (!imoveis || imoveis.length === 0) {
+    // Fallback para possíveis números ativos (status <> 'errado'). Se a coluna
+    // ainda não existir no banco (janela antes da migration), ignora sem erro.
+    const { data: imoveisPossiveis, error: erroPossiveis } = await supabase
+      .from("imoveis")
+      .select(`${COLUNAS_IMOVEL_OPERACIONAL}, telefones_possiveis`)
+      .eq("user_id", userId)
+      .contains("telefones_possiveis_canonicos", [mensagem.telefone])
+      .order("updated_at", { ascending: false })
+      .limit(2);
+    if (erroPossiveis) {
+      console.log("Webhook do WhatsApp: busca por possíveis números indisponível:", erroPossiveis.message);
+    } else if (imoveisPossiveis && imoveisPossiveis.length > 0) {
+      imoveis = imoveisPossiveis;
+      casouPorPossivelNumero = true;
+    }
+  }
+
   if (!imoveis || imoveis.length === 0) {
     // O caso mais comum de todos: não é proprietário. Nada de telefone no log.
     console.log(`Webhook do WhatsApp: sem imóvel para o remetente — descartado (tipo=${mensagem.tipo}).`);
@@ -646,6 +671,16 @@ export async function POST(
   // atribuirImovelOperacional). É também a porta: sem imóvel pelo telefone,
   // a mensagem já saiu acima.
   const casamentoLegado = imoveis as unknown as ImovelOperacional[];
+  const itemPossivelCasado = casouPorPossivelNumero
+    ? encontrarPossivelNumeroAtivo({ telefonesPossiveis: casamentoLegado[0].telefones_possiveis ?? [] }, mensagem.telefone)
+    : null;
+  const origemTelefoneNota = casouPorPossivelNumero
+    ? {
+        tipo: "possivel" as const,
+        telefoneCanonico: mensagem.telefone,
+        telefoneExibicao: itemPossivelCasado?.telefone ?? null,
+      }
+    : undefined;
   const rotuloLegado = casamentoLegado[0].codigo || casamentoLegado[0].id;
   // O instante de referência das janelas do motor, fixado na chegada.
   const recebidaEm = agoraISOComSegundos();
@@ -763,10 +798,26 @@ export async function POST(
   //    que a atribuição de uma entrega anterior escolheu), e os efeitos
   //    abaixo já rodaram na primeira. Falha NÃO cai para a gravação por
   //    linha: isso reabriria a duplicação que esta função fecha.
+  // Se casou por possível número em 2+ imóveis diferentes, trata como pendência
+  // de atribuição para nunca aplicar efeito automático no imóvel errado.
+  const pendenciaPossivelNumero = casouPorPossivelNumero && casamentoLegado.length > 1;
+  const atribuicaoNota = pendenciaPossivelNumero
+    ? {
+        ...atribuicao,
+        estado: "pendente" as const,
+        candidatos: casamentoLegado.map((c) => c.id),
+        nivel: "possivel-numero-empate",
+      }
+    : atribuicao;
+
   const { data: persistenciaBruta, error: erroNota } = await supabase.rpc("registrar_nota_whatsapp_conta", {
     p_user_id: userId,
     p_imovel_id: imovel.id,
-    p_nota: { ...notaDaResposta(mensagem, agoraISOComSegundos()), atribuicao },
+    p_nota: {
+      ...notaDaResposta(mensagem, agoraISOComSegundos()),
+      atribuicao: atribuicaoNota,
+      ...(origemTelefoneNota ? { origemTelefone: origemTelefoneNota } : {}),
+    },
   });
   const persistencia = erroNota ? null : persistenciaContaValida(persistenciaBruta);
   registrarObservacao(persistencia ?? "falha");
@@ -796,7 +847,7 @@ export async function POST(
     agenda: "nao-elegivel",
   };
 
-  if (vereditoPortao.pendencia) {
+  if (vereditoPortao.pendencia || pendenciaPossivelNumero) {
     efeitosReais.followup = "barrado";
     efeitosReais.tentativa = "barrado";
     efeitosReais.encerramento = "barrado";
