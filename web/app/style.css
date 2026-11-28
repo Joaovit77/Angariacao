@@ -7943,10 +7943,10 @@ button.ativacao-etapa:hover{ border-color:var(--accent); transform:translateY(-1
   display:inline-flex;
   pointer-events:none;
 }
-.prop-busca-input{
+.prop-busca-wrap input.prop-busca-input{
   width:100%;
   min-height:40px;
-  padding:9px 34px 9px 36px;
+  padding:9px 34px 9px 38px;
   border:1px solid var(--border);
   border-radius:var(--radius-sm);
   background:var(--bg-elev-2);
@@ -8218,7 +8218,7 @@ button.ativacao-etapa:hover{ border-color:var(--accent); transform:translateY(-1
   display:flex;
   flex-direction:column;
   gap:16px;
-  padding:20px;
+  padding:20px 20px 72px;
   max-height:calc(100dvh - 96px);
   overflow-y:auto;
 }

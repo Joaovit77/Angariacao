@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Icone from "@/components/Icone";
 import {
   contagensFiltroProprietarios,
@@ -63,6 +63,7 @@ export default function ProprietariosView() {
   const [ordenacao, setOrdenacao] = useState<OrdenacaoProprietarios>("mais-imoveis");
   const [chaveSelecionada, setChaveSelecionada] = useState<string | null>(null);
   const [fichaMobileAberta, setFichaMobileAberta] = useState(false);
+  const fichaRef = useRef<HTMLElement | null>(null);
 
   const hoje = todayISO();
 
@@ -91,6 +92,11 @@ export default function ProprietariosView() {
     }
     return filtradas[0];
   }, [filtradas, chaveSelecionada]);
+
+  // Ao trocar de proprietário, volta a ficha para o topo para não cortar o cabeçalho
+  useEffect(() => {
+    fichaRef.current?.scrollTo({ top: 0 });
+  }, [fichaAtiva?.chave]);
 
   // Evita que o botão flutuante do Assistente sobreponha a gaveta no mobile
   useRegistrarSuperficieBloqueante(fichaMobileAberta);
@@ -345,6 +351,7 @@ export default function ProprietariosView() {
 
           {fichaAtiva && (
             <aside
+              ref={fichaRef}
               className={`prop-ficha card${fichaMobileAberta ? " aberta-mobile" : ""}`}
               aria-label={`Ficha de ${fichaAtiva.nomePrincipal}`}
             >

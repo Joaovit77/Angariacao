@@ -408,6 +408,12 @@ export function resumoProprietarios(fichas: readonly FichaProprietario[]): Resum
   };
 }
 
+function digitosDeBuscaTelefonica(busca: string): string {
+  const limpa = (busca || "").trim();
+  if (!limpa || !/^[\d\s()+-]+$/.test(limpa)) return "";
+  return soDigitos(limpa);
+}
+
 function correspondeBusca(ficha: FichaProprietario, termoTexto: string, termoDigitos: string): boolean {
   if (!termoTexto && !termoDigitos) return true;
   const indice = textoBuscaDaFicha(ficha);
@@ -435,7 +441,7 @@ export function filtrarProprietarios(
   ordenacao: OrdenacaoProprietarios = "mais-imoveis",
 ): FichaProprietario[] {
   const termoTexto = semAcento(busca || "").trim();
-  const termoDigitos = soDigitos(busca || "");
+  const termoDigitos = digitosDeBuscaTelefonica(busca);
   const filtradas = fichas.filter(
     (ficha) => correspondeBusca(ficha, termoTexto, termoDigitos) && correspondeFiltro(ficha, filtro),
   );
@@ -447,7 +453,7 @@ export function contagensFiltroProprietarios(
   busca: string,
 ): ContagensFiltroProprietarios {
   const termoTexto = semAcento(busca || "").trim();
-  const termoDigitos = soDigitos(busca || "");
+  const termoDigitos = digitosDeBuscaTelefonica(busca);
   const base = fichas.filter((ficha) => correspondeBusca(ficha, termoTexto, termoDigitos));
 
   const contagens: ContagensFiltroProprietarios = {

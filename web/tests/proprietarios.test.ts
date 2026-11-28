@@ -273,9 +273,22 @@ describe("calculo/proprietarios", () => {
     expect(filtrarProprietarios(fichas, "joao", "todos")).toHaveLength(1);
     // Busca por endereço sem acento
     expect(filtrarProprietarios(fichas, "sao jose", "todos")).toHaveLength(1);
-    // Busca por código de um dos imóveis
-    expect(filtrarProprietarios(fichas, "LD-502", "todos")).toHaveLength(1);
-    // Busca por dígitos do telefone sem máscara
+    // Busca por código de um dos imóveis não deve casar telefone alheio contendo os mesmos dígitos ("502")
+    const comTelefone502 = [
+      ...imoveis,
+      imovelBase({
+        id: "b5",
+        codigo: "LD-999",
+        proprietarioNome: "Outro Dono",
+        proprietarioTelefone: "(43) 99502-0000",
+        status: "Novo contato",
+      }),
+    ];
+    const fichasCom502 = listarProprietarios(comTelefone502, [], "2026-11-28");
+    const buscaCodigo = filtrarProprietarios(fichasCom502, "LD-502", "todos");
+    expect(buscaCodigo).toHaveLength(1);
+    expect(buscaCodigo[0].nomePrincipal).toBe("João Pedro");
+    // Busca por dígitos do telefone sem máscara continua funcionando
     expect(filtrarProprietarios(fichas, "995558888", "todos")[0].nomePrincipal).toBe("Ana Beatriz");
     // Filtros específicos
     expect(filtrarProprietarios(fichas, "", "multiproprietarios")).toHaveLength(1);
