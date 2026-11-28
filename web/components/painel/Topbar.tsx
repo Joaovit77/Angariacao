@@ -23,6 +23,7 @@ const TITULOS: Record<string, string> = {
   "/home": "Início",
   "/dashboard": "Dashboard",
   "/pipeline": "Pipeline",
+  "/proprietarios": "Proprietários",
   "/garimpo-em-campo": "Garimpo em Campo",
   "/garimpo-em-campo/catalogo": "Garimpo em Campo",
   "/repasses": "Repasses",

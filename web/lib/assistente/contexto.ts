@@ -4,6 +4,7 @@ import type { ModalAtivo } from "@/lib/uiModal";
 const PAGINAS: Record<string, string> = {
   "/inicio": "Inicio",
   "/pipeline": "Pipeline",
+  "/proprietarios": "Proprietarios",
   "/agenda": "Agenda",
   "/insights": "Insights",
   "/configuracoes": "Configuracoes",
