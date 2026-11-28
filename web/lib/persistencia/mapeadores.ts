@@ -44,7 +44,7 @@ export interface DbImovelRow {
   valor_condominio: number | string | null;
   proprietario_nome: string | null;
   proprietario_telefone: string | null;
-  /** Opcional: ausente em linhas anteriores à migration 20261128110000. */
+  /** Opcional: ausente em linhas anteriores à migration 20261128134820. */
   telefones_possiveis?: TelefonePossivelImovel[] | null;
   forma_abordagem: string | null;
   origem_imovel: string | null;

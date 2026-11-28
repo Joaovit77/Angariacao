@@ -14605,7 +14605,7 @@ $$;
 -- END RADAR CHAVES POPULACAO QUALIFICADA
 
 -- ============================================================
--- IMÓVEIS — POSSÍVEIS NÚMEROS NA PROSPECÇÃO (20261128110000)
+-- IMÓVEIS — POSSÍVEIS NÚMEROS NA PROSPECÇÃO (20261128134820)
 -- ============================================================
 create or replace function public.extrair_telefones_possiveis_ativos(p_lista jsonb)
 returns text[]

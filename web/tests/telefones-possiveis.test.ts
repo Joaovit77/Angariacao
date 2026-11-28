@@ -177,8 +177,8 @@ describe("calculo/telefonesPossiveis", () => {
   });
 });
 
-describe("migration SQL 20261128110000_imoveis_telefones_possiveis (PGlite)", () => {
-  const MIGRATION = ler("../../supabase/migrations/20261128110000_imoveis_telefones_possiveis.sql");
+describe("migration SQL 20261128134820_imoveis_telefones_possiveis (PGlite)", () => {
+  const MIGRATION = ler("../../supabase/migrations/20261128134820_imoveis_telefones_possiveis.sql");
   const SCHEMA = ler("../../supabase-schema.sql");
 
   function extrairFuncaoTelefoneCanonico(): string {
