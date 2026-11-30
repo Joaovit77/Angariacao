@@ -59,10 +59,11 @@ function registrarAcao(
   resultado: "sugerido" | "respondido" | "bloqueado" | "erro",
   motivo: string,
 ) {
-  const idsImoveis = acao.tipo === "alterar_status_sem_resposta_em_lote"
+  const ehLoteImoveis = acao.tipo === "alterar_status_sem_resposta_em_lote" || acao.tipo === "arquivar_leads_em_lote";
+  const idsImoveis = ehLoteImoveis
     ? acao.entidade.imoveis.map((imovel) => imovel.id)
     : [acao.entidade.imovelId];
-  const agendaId = acao.tipo === "alterar_status_sem_resposta_em_lote"
+  const agendaId = ehLoteImoveis
     || acao.tipo === "registrar_tentativa"
     ? null
     : acao.resultado?.agendaId;
@@ -78,8 +79,10 @@ function registrarAcao(
         "assistente_acoes",
         ...(acao.tipo === "alterar_status_sem_resposta_em_lote"
           ? ["imoveis", "status_history"]
-          : acao.tipo === "registrar_tentativa" ? ["imoveis", "tentativas"] : ["agenda"]),
-        ...(acao.tipo !== "alterar_status_sem_resposta_em_lote" && acao.entidade.imovelId ? ["imoveis"] : []),
+          : acao.tipo === "arquivar_leads_em_lote"
+            ? ["imoveis"]
+            : acao.tipo === "registrar_tentativa" ? ["imoveis", "tentativas"] : ["agenda"]),
+        ...(!ehLoteImoveis && acao.entidade.imovelId ? ["imoveis"] : []),
       ],
       validacoesAplicadas: [
         "usuario-autenticado",
@@ -87,7 +90,7 @@ function registrarAcao(
         "acao-user-scoped",
         "sessao-da-conversa",
         "payload-congelado",
-        ...(acao.tipo === "alterar_status_sem_resposta_em_lote" ? ["elegibilidade-revalidada-na-confirmacao"] : []),
+        ...(ehLoteImoveis ? ["elegibilidade-revalidada-na-confirmacao"] : []),
         ...(acao.tipo === "registrar_tentativa" ? ["imovel-revalidado-na-confirmacao"] : []),
         ...(acao.nivelAutonomia === "low" ? ["politica-baixo-risco"] : []),
       ],
@@ -171,7 +174,7 @@ export async function POST(request: Request) {
       sucesso ? "respondido" : resultado.acao.estado === "failed" ? "erro" : "bloqueado",
       resultado.repetida ? "execucao-ja-concluida" : resultado.acao.estado,
     );
-    if (sucesso && resultado.acao.tipo !== "alterar_status_sem_resposta_em_lote" && resultado.acao.tipo !== "registrar_tentativa" && resultado.acao.resultado?.agendaId && !resultado.repetida) {
+    if (sucesso && resultado.acao.tipo !== "alterar_status_sem_resposta_em_lote" && resultado.acao.tipo !== "arquivar_leads_em_lote" && resultado.acao.tipo !== "registrar_tentativa" && resultado.acao.resultado?.agendaId && !resultado.repetida) {
       espelharCompromissoDepois(auth.user.id, resultado.acao.resultado.agendaId);
     }
     return respostaAcao(textoResultadoConfirmacao(resultado.acao), resultado.acao);
@@ -208,7 +211,7 @@ export async function POST(request: Request) {
       sucesso ? "respondido" : resultado.acao.estado === "failed" ? "erro" : "bloqueado",
       resultado.repetida ? "execucao-ja-concluida" : resultado.acao.estado,
     );
-    if (sucesso && resultado.acao.tipo !== "alterar_status_sem_resposta_em_lote" && resultado.acao.tipo !== "registrar_tentativa" && resultado.acao.resultado?.agendaId && !resultado.repetida) {
+    if (sucesso && resultado.acao.tipo !== "alterar_status_sem_resposta_em_lote" && resultado.acao.tipo !== "arquivar_leads_em_lote" && resultado.acao.tipo !== "registrar_tentativa" && resultado.acao.resultado?.agendaId && !resultado.repetida) {
       espelharCompromissoDepois(auth.user.id, resultado.acao.resultado.agendaId);
     }
     return respostaAcao(textoResultadoConfirmacao(resultado.acao), resultado.acao);
@@ -225,7 +228,7 @@ export async function POST(request: Request) {
       registrarAcao(auth.user.id, "ia-assistente-acao-preparada", acao, "sugerido", "aguardando-confirmacao");
     } else if (acao?.estado === "succeeded") {
       registrarAcao(auth.user.id, "ia-assistente-acao-executada", acao, "respondido", acao.motivo.codigo);
-      if (acao.tipo !== "alterar_status_sem_resposta_em_lote" && acao.tipo !== "registrar_tentativa" && acao.resultado?.agendaId) {
+      if (acao.tipo !== "alterar_status_sem_resposta_em_lote" && acao.tipo !== "arquivar_leads_em_lote" && acao.tipo !== "registrar_tentativa" && acao.resultado?.agendaId) {
         espelharCompromissoDepois(auth.user.id, acao.resultado.agendaId);
       }
     }

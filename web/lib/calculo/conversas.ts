@@ -89,7 +89,7 @@ const TERMINAIS: readonly string[] = STATUS_TERMINAL_NEGATIVE;
  * a uma etapa terminal. A lista canônica dos terminais permanece em
  * constantes.ts; este módulo apenas acrescenta o encerramento positivo. */
 export function negociacaoAtiva(imovel: Imovel): boolean {
-  return !imovel.retirado && imovel.status !== "Locado" && !TERMINAIS.includes(imovel.status);
+  return !imovel.retirado && !imovel.arquivado && imovel.status !== "Locado" && !TERMINAIS.includes(imovel.status);
 }
 
 /** Formatação exclusiva do contexto visual do imóvel. Zero continua intacto

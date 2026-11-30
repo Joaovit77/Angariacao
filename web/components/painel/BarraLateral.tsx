@@ -290,7 +290,7 @@ export default function BarraLateral({
   // agenda = compromissos pendentes; respostas = imóveis com mensagem do
   // proprietário ainda não tratada.
   const badges: Record<Badge, number> = {
-    pipeline: imoveis.filter((i) => STATUS_FUNIL.includes(i.status) && i.status !== "Locado").length,
+    pipeline: imoveis.filter((i) => !i.retirado && !i.arquivado && STATUS_FUNIL.includes(i.status) && i.status !== "Locado").length,
     agenda: agenda.filter((a) => !a.done).length,
     respostas: respostasPendentes,
     radar: radarNovos,

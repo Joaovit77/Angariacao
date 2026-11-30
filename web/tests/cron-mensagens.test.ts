@@ -659,7 +659,7 @@ describe("cron de mensagens agendadas", () => {
 
       expect(mocks.enviar).not.toHaveBeenCalled();
       const leitura = mocks.consultas.find((c) => c.tabela === "imoveis");
-      expect(leitura).toEqual({ tabela: "imoveis", operacao: "select", colunas: "status, retirado", filtros: [["id", "i1"], ["user_id", "u1"]] });
+      expect(leitura).toEqual({ tabela: "imoveis", operacao: "select", colunas: "status, retirado, arquivado", filtros: [["id", "i1"], ["user_id", "u1"]] });
       const colunasDeFiltro = mocks.consultas.flatMap((c) => c.filtros.map(([coluna]) => coluna));
       expect(colunasDeFiltro).not.toContain("telefone");
       expect(colunasDeFiltro).not.toContain("proprietario_telefone");

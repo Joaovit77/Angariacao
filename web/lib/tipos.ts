@@ -340,6 +340,13 @@ export interface Imovel {
   retiradoMotivo?: MotivoRetirada | null;
   /** Observação da retirada; obrigatória quando o motivo é "outro". */
   retiradoObservacao?: string | null;
+  /** Lead não angariado arquivado (ex.: pausa na prospecção). Não altera status
+      nem statusHistory; sai do Pipeline ativo, do follow-up e do Foco do dia, e
+      vive na aba Arquivados até ser reativado. Nunca é escrito pelo `toDbImovel`. */
+  arquivado?: boolean | null;
+  /** Dia civil (AAAA-MM-DD, horário de Brasília) em que o lead foi arquivado.
+      Limpo automaticamente ao reativar. */
+  arquivadoEm?: string | null;
   /** Para que o imóvel está na carteira (`FINALIDADES_IMOVEL`); `null` = não
       informado, o estado de todo imóvel anterior à coluna. Ausente (sem a
       chave) = não se sabe: o `toDbImovel` só grava a coluna quando o campo

@@ -79,9 +79,9 @@ export const usePipelineUi = create<PipelineUi>((set, get) => ({
   setViewMode: (mode) => {
     const s = get();
     if (mode === s.viewMode) return;
-    // "retirados" usa a mesma tabela da Lista, então herda a mesma migração
-    // dos selects do topo para os filtros de coluna.
-    if (mode === "lista" || mode === "retirados") {
+    // "retirados" e "arquivados" usam a mesma tabela da Lista, então herdam a
+    // mesma migração dos selects do topo para os filtros de coluna.
+    if (mode === "lista" || mode === "retirados" || mode === "arquivados") {
       const mapa: Array<[keyof FiltrosPipeline, PipelineCol]> = [
         ["tipo", "tipo"],
         ["bairro", "bairro"],

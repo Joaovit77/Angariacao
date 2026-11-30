@@ -477,13 +477,14 @@ export function motivoRetiradaPorResposta(
  * Para lead ainda não captado, mantém `acao: "encerrar"` (`status = "Perdido"`).
  */
 export function encerramentoPorResposta(
-  imovel: { status: string; statusHistory?: StatusHistoryEntry[] | null; retirado?: boolean | null },
+  imovel: { status: string; statusHistory?: StatusHistoryEntry[] | null; retirado?: boolean | null; arquivado?: boolean | null },
   motivoPerda: string | null | undefined,
   hoje: string,
   opcoes?: { textoMensagem?: string | null; hojeBrasilia?: string | null },
 ): EncerramentoAutomatico | null {
   if (!motivoPerda) return null;
   if (imovel.retirado === true) return null;
+  if (imovel.arquivado === true) return null;
   if (imovel.status === "Locado") return null; // já deu certo: não desfazer
   // "Sem resposta" é terminal na lista, mas é justamente o estado de quem
   // acabou de responder — encerrar a partir dele é o caso mais comum. Só

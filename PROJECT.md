@@ -487,6 +487,16 @@ helpers de data. Código com efeitos fica nas fronteiras (`persistencia`, `mutac
   status de carteira, removendo apenas o `'Perdido'` final do `status_history`, preservando a data
   original em `retirado_em` e mapeando `motivo_perda` para a lista fechada C1 com nota de auditoria
   `c5:migracao-retirado`.
+  **Arquivamento de leads não angariados (`Imovel.arquivado` / `arquivadoEm`).** Segue o mesmo
+  princípio de marca separada de `status`: `arquivado` (`20261130120000_imoveis_arquivado.sql`,
+  regras em `calculo/arquivamentoCarteira.ts`) tira leads que nunca chegaram a `Angariado`,
+  `Autorização assinada`, `Publicado` ou `Locado` (e que não estão `retirado`) do Pipeline ativo,
+  do follow-up, da estagnação e do termômetro sem apagar do banco e sem alterar `status` nem
+  `statusHistory`. O `toDbImovel` nunca envia `arquivado`/`arquivado_em`. Se um lead arquivado
+  responder no WhatsApp, a mensagem é registrada normalmente sem reativar nem encerrar
+  automaticamente, com aviso visível de "lead arquivado respondeu". O Assistente também pode
+  preparar o arquivamento em lote (`arquivar_leads_em_lote`, alto risco com confirmação explícita
+  e revalidação no banco).
   **A busca é insensível a ACENTO** (`semAcento`), e os dois lados passam por ela — normalizar só o
   que o usuário digita não resolveria: "Jose" tem que achar "José" no dado gravado. A normalização
   vale só para PESQUISAR; o cadastro continua guardando e exibindo "Rua José Francisco Pereira",

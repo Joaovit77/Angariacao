@@ -50,6 +50,10 @@ import {
   type DadosRetirada,
 } from "./calculo/retiradaCarteira";
 import {
+  podeArquivarLead,
+  podeReativarLeadArquivado,
+} from "./calculo/arquivamentoCarteira";
+import {
   alterarStatusTelefonePossivel,
   normalizarTelefonesPossiveis,
   promoverTelefoneParaPrincipal,
@@ -1051,6 +1055,124 @@ export async function editarRetiradaDaCarteira(imovelId: string, dados: DadosRet
   toast("Retirada atualizada.");
   await recarregarEstado();
   return true;
+}
+
+const TAMANHO_LOTE_ARQUIVAMENTO = 100;
+
+/**
+ * Arquiva leads não angariados sem alterar status nem status_history.
+ * Imóveis angariados, publicados, locados ou retirados são ignorados com
+ * segurança antes de qualquer escrita. Escreve no Supabase antes do estado local.
+ */
+export async function arquivarLeadsEmLote(
+  imovelIds: string[],
+): Promise<{ ok: boolean; arquivados: number }> {
+  const unicos = [...new Set(imovelIds)];
+  const estadoAtual = useAppStore.getState();
+  const elegiveis = estadoAtual.imoveis.filter(
+    (i) => unicos.includes(i.id) && podeArquivarLead(i),
+  );
+  if (elegiveis.length === 0) {
+    toast("Nenhum lead não angariado elegível para arquivamento.", "error");
+    return { ok: false, arquivados: 0 };
+  }
+
+  const hoje = dataOperacionalDeTimestamp(agoraTimestamp()) || null;
+  const gravadosIds = new Set<string>();
+
+  for (let i = 0; i < elegiveis.length; i += TAMANHO_LOTE_ARQUIVAMENTO) {
+    const loteIds = elegiveis.slice(i, i + TAMANHO_LOTE_ARQUIVAMENTO).map((item) => item.id);
+    const { data, error } = await getSupabase()
+      .from("imoveis")
+      .update({ arquivado: true, ...(hoje ? { arquivado_em: hoje } : {}) })
+      .in("id", loteIds)
+      .not("retirado", "is", true)
+      .not("arquivado", "is", true)
+      .select("id");
+    if (error) {
+      toast("Não foi possível arquivar os leads: " + error.message, "error");
+      if (gravadosIds.size > 0) await recarregarEstado();
+      return { ok: false, arquivados: gravadosIds.size };
+    }
+    for (const row of (data || []) as Array<{ id: string }>) {
+      gravadosIds.add(row.id);
+    }
+  }
+
+  if (gravadosIds.size === 0) {
+    toast("Nenhum lead foi arquivado.", "error");
+    return { ok: false, arquivados: 0 };
+  }
+
+  const { imoveis, setImoveis } = useAppStore.getState();
+  setImoveis(
+    imoveis.map((i) =>
+      gravadosIds.has(i.id) ? { ...i, arquivado: true, arquivadoEm: hoje } : i,
+    ),
+  );
+  toast(
+    gravadosIds.size === 1
+      ? "1 lead arquivado. Ele está na aba Arquivados."
+      : `${gravadosIds.size} leads arquivados. Eles estão na aba Arquivados.`,
+  );
+  await recarregarEstado();
+  return { ok: true, arquivados: gravadosIds.size };
+}
+
+/**
+ * Reativa leads arquivados de volta para o Pipeline ativo, preservando status
+ * e histórico exatamente como estavam.
+ */
+export async function reativarLeadsArquivadosEmLote(
+  imovelIds: string[],
+): Promise<{ ok: boolean; reativados: number }> {
+  const unicos = [...new Set(imovelIds)];
+  const estadoAtual = useAppStore.getState();
+  const elegiveis = estadoAtual.imoveis.filter(
+    (i) => unicos.includes(i.id) && podeReativarLeadArquivado(i),
+  );
+  if (elegiveis.length === 0) {
+    toast("Nenhum lead arquivado selecionado para reativação.", "error");
+    return { ok: false, reativados: 0 };
+  }
+
+  const reativadosIds = new Set<string>();
+  for (let i = 0; i < elegiveis.length; i += TAMANHO_LOTE_ARQUIVAMENTO) {
+    const loteIds = elegiveis.slice(i, i + TAMANHO_LOTE_ARQUIVAMENTO).map((item) => item.id);
+    const { data, error } = await getSupabase()
+      .from("imoveis")
+      .update({ arquivado: false, arquivado_em: null })
+      .in("id", loteIds)
+      .eq("arquivado", true)
+      .select("id");
+    if (error) {
+      toast("Não foi possível reativar os leads: " + error.message, "error");
+      if (reativadosIds.size > 0) await recarregarEstado();
+      return { ok: false, reativados: reativadosIds.size };
+    }
+    for (const row of (data || []) as Array<{ id: string }>) {
+      reativadosIds.add(row.id);
+    }
+  }
+
+  if (reativadosIds.size === 0) {
+    toast("Nenhum lead foi reativado.", "error");
+    return { ok: false, reativados: 0 };
+  }
+
+  const { imoveis, setImoveis } = useAppStore.getState();
+  setImoveis(
+    imoveis.map((i) =>
+      reativadosIds.has(i.id) ? { ...i, arquivado: false, arquivadoEm: null } : i,
+    ),
+  );
+  toast(
+    reativadosIds.size === 1
+      ? "1 lead reativado no Pipeline."
+      : `${reativadosIds.size} leads reativados no Pipeline.`,
+  );
+  await recarregarEstado();
+  return { ok: true, reativados: reativadosIds.size };
 }
 
 /** Cria ou atualiza uma abordagem do catálogo. */

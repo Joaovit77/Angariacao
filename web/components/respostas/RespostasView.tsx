@@ -167,6 +167,12 @@ function Linha({ linha, imovel }: { linha: LinhaResposta; imovel: Imovel }) {
         </span>
       </div>
 
+      {imovel.arquivado === true && (
+        <div className="resp-auto" data-aviso-lead-arquivado>
+          ⚠ Lead arquivado respondeu — a mensagem foi registrada normalmente e o imóvel continua arquivado.
+        </div>
+      )}
+
       {/* Escrita automática tem que se explicar na tela: sem esta linha, a
           caixa mostraria um "Perdido" sem dizer que foi o app que o marcou,
           a partir de uma destas mensagens. */}

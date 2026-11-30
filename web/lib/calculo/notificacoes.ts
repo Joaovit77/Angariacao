@@ -31,11 +31,14 @@ function notificacaoDaNota(imovel: Imovel, nota: NotaImovel): NotificacaoCentral
 
   if (ehNotaDeResposta(nota)) {
     const nome = (imovel.proprietarioNome || "").trim();
+    const arquivado = imovel.arquivado === true;
     return {
       id,
       notaId: nota.id,
       tipo: "mensagem-recebida",
-      titulo: nome ? `${nome} respondeu` : "Nova mensagem no WhatsApp",
+      titulo: arquivado
+        ? (nome ? `${nome} (lead arquivado) respondeu` : "Lead arquivado respondeu no WhatsApp")
+        : (nome ? `${nome} respondeu` : "Nova mensagem no WhatsApp"),
       descricao: limitar(corpoDaResposta(nota.texto) || "Mensagem sem texto"),
       data: nota.data || "",
       lida: nota.lida === true,

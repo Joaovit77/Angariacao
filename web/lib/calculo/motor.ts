@@ -194,6 +194,7 @@ export function teveAtividadeAposImportacao(imovel: Imovel): boolean {
 }
 
 export function isStale(imovel: Imovel, referencia = todayISO()): boolean {
+  if (imovel.arquivado === true) return false;
   if ((STATUS_TERMINAL_NEGATIVE as readonly string[]).includes(imovel.status) || imovel.status === "Locado") return false;
   if (isPausado(imovel, referencia)) return false;
   // Importado e ainda não trabalhado: não há estagnação a cobrar de quem

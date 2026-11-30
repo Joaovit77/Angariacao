@@ -34,10 +34,12 @@ import {
   executarAcaoAcompanhamento,
   executarPreparacaoCriacaoCompromisso,
   executarPreparacaoAgendamentoVisita,
+  executarPreparacaoArquivamentoLeads,
   executarPreparacaoStatusSemResposta,
   FERRAMENTA_ABRIR_REVISAO_FOLLOWUP_LOTE,
   FERRAMENTA_PREPARAR_CRIACAO_COMPROMISSO,
   FERRAMENTA_PREPARAR_AGENDAMENTO_VISITA,
+  FERRAMENTA_PREPARAR_ARQUIVAMENTO_LEADS,
   FERRAMENTA_PREPARAR_RASCUNHO_RESPOSTA,
   FERRAMENTA_PREPARAR_STATUS_SEM_RESPOSTA,
   prepararRevisaoFollowUpLote,
@@ -205,7 +207,38 @@ export function normalizarPedidoAssistente(valor: unknown): PedidoAssistente | n
           },
         }
       : undefined;
-    const acao = acaoVisita || acaoCompromisso || acaoStatusSemResposta || acaoTentativa;
+    const imoveisArquivar = Array.isArray(entidade?.imoveis)
+      ? entidade.imoveis.slice(0, 100).flatMap((item) => {
+          if (!item || typeof item !== "object") return [];
+          const imovel = item as Record<string, unknown>;
+          const id = typeof imovel.id === "string" ? imovel.id : "";
+          const statusPreparado = typeof imovel.statusPreparado === "string" ? imovel.statusPreparado.trim() : "";
+          if (!UUID.test(id) || !statusPreparado) return [];
+          return [{
+            id,
+            codigo: String(imovel.codigo || "Sem código").slice(0, 40),
+            endereco: String(imovel.endereco || "Endereço não informado").slice(0, 240),
+            statusPreparado: statusPreparado.slice(0, 60),
+          }];
+        })
+      : [];
+    const acaoArquivarLeads = a
+      && a.tipo === "arquivar_leads_em_lote"
+      && typeof a.estado === "string"
+      && ESTADOS_ACAO.has(a.estado)
+      && UUID.test(String(a.id || ""))
+      && entidade
+      && Number.isInteger(quantidadeStatus)
+      && quantidadeStatus >= imoveisArquivar.length
+      ? {
+          id: String(a.id),
+          tipo: "arquivar_leads_em_lote" as const,
+          estado: a.estado as NonNullable<PedidoAssistente["historico"][number]["acao"]>["estado"],
+          entidade: { imoveis: imoveisArquivar },
+          dados: { quantidade: quantidadeStatus },
+        }
+      : undefined;
+    const acao = acaoVisita || acaoCompromisso || acaoStatusSemResposta || acaoArquivarLeads || acaoTentativa;
     return texto ? [{ papel: m.papel, texto, ...(resultados.length ? { resultados } : {}), ...(acao ? { acao } : {}) }] : [];
   });
   const sessaoId = typeof bruto.sessaoId === "string" && UUID.test(bruto.sessaoId) ? bruto.sessaoId : undefined;
@@ -453,6 +486,13 @@ export async function responderComAssistente(pedido: PedidoAssistente, supabase:
               supabase,
               pedido.sessaoId,
             )
+        : chamada.name === FERRAMENTA_PREPARAR_ARQUIVAMENTO_LEADS
+          ? await executarPreparacaoArquivamentoLeads(
+              args,
+              supabase,
+              userId,
+              pedido.sessaoId,
+            )
         : ehFerramentaAcompanhamento(chamada.name)
           ? await executarAcaoAcompanhamento(
               chamada.name,
@@ -482,6 +522,8 @@ export async function responderComAssistente(pedido: PedidoAssistente, supabase:
   const texto = acaoPendente
     ? acaoPendente.tipo === "alterar_status_sem_resposta_em_lote"
       ? `Encontrei ${acaoPendente.dados.quantidade === 1 ? "1 imóvel elegível" : `${acaoPendente.dados.quantidade} imóveis elegíveis`}. Nenhuma alteração foi feita ainda. Revise a lista e confirme para mudar o status para Sem resposta.`
+      : acaoPendente.tipo === "arquivar_leads_em_lote"
+      ? `Encontrei ${acaoPendente.dados.quantidade === 1 ? "1 lead não angariado elegível" : `${acaoPendente.dados.quantidade} leads não angariados elegíveis`}. Nenhum imóvel foi arquivado ainda. Revise a lista e confirme para enviar para Arquivados.`
       : acaoPendente.tipo === "agendar_visita"
       ? "Preparei a visita. Revise os dados abaixo e confirme somente se estiver tudo certo."
       : acaoPendente.tipo === "criar_compromisso"
@@ -514,7 +556,7 @@ export async function responderComAssistente(pedido: PedidoAssistente, supabase:
       ferramentasChamadas,
       entidadesUtilizadas: [
         pedido.contexto.entidade?.id,
-        ...(acaoPendente?.tipo === "alterar_status_sem_resposta_em_lote"
+        ...(acaoPendente?.tipo === "alterar_status_sem_resposta_em_lote" || acaoPendente?.tipo === "arquivar_leads_em_lote"
           ? acaoPendente.entidade.imoveis.map((imovel) => imovel.id)
           : acaoPendente
             ? [acaoPendente.entidade.imovelId]

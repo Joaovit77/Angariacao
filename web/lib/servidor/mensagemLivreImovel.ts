@@ -17,7 +17,7 @@ import type { DbMensagemAgendada } from "@/lib/mensagensAgendadas";
 
 export type RevalidacaoMensagemLivre =
   | { acao: "enviar" }
-  | { acao: "cancelar"; situacao: "retirado" | string };
+  | { acao: "cancelar"; situacao: "retirado" | "arquivado" | string };
 
 /**
  * Lê o estado ATUAL do imóvel, imediatamente antes do envio. Falha de
@@ -31,15 +31,18 @@ export async function revalidarMensagemLivreVinculada(
   if (!item.imovel_id) return { acao: "enviar" };
   const { data, error } = await admin
     .from("imoveis")
-    .select("status, retirado")
+    .select("status, retirado, arquivado")
     .eq("id", item.imovel_id)
     .eq("user_id", item.user_id)
     .maybeSingle();
   if (error) throw new Error("leitura-imovel-falhou");
   if (!data) throw new Error("imovel-nao-encontrado");
-  const imovel = data as { status: string | null; retirado: boolean | null };
+  const imovel = data as { status: string | null; retirado: boolean | null; arquivado?: boolean | null };
   if (!imovelBloqueiaMensagemLivre(imovel)) return { acao: "enviar" };
-  return { acao: "cancelar", situacao: imovel.retirado === true ? "retirado" : String(imovel.status) };
+  return {
+    acao: "cancelar",
+    situacao: imovel.retirado === true ? "retirado" : imovel.arquivado === true ? "arquivado" : String(imovel.status),
+  };
 }
 
 /**

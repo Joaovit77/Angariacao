@@ -22,6 +22,7 @@ export const FERRAMENTA_PREPARAR_CRIACAO_COMPROMISSO = "preparar_criacao_comprom
 export const FERRAMENTA_ABRIR_REVISAO_FOLLOWUP_LOTE = "abrir_revisao_followup_lote";
 export const FERRAMENTA_PREPARAR_RASCUNHO_RESPOSTA = "preparar_rascunho_resposta";
 export const FERRAMENTA_PREPARAR_STATUS_SEM_RESPOSTA = "preparar_alteracao_status_sem_resposta";
+export const FERRAMENTA_PREPARAR_ARQUIVAMENTO_LEADS = "preparar_arquivamento_leads";
 export const FERRAMENTA_REGISTRAR_TENTATIVA = "registrar_tentativa_contato";
 export const FERRAMENTA_CRIAR_FOLLOWUP = "criar_followup";
 export const FERRAMENTA_REAGENDAR_FOLLOWUP = "reagendar_followup";
@@ -108,6 +109,25 @@ export const DEFINICAO_FERRAMENTA_PREPARAR_STATUS_SEM_RESPOSTA = {
   },
 } as const;
 
+export const DEFINICAO_FERRAMENTA_PREPARAR_ARQUIVAMENTO_LEADS = {
+  type: "function" as const,
+  name: FERRAMENTA_PREPARAR_ARQUIVAMENTO_LEADS,
+  description: "Prepara, sem executar, o arquivamento de leads nao angariados da carteira, mantendo status, notas e historico intactos no banco. Nunca inclui imoveis que chegaram a Angariado, Autorizacao assinada, Publicado, Locado ou Retirados. Passe imovel_codigos como null para arquivar todos os leads nao angariados, ou uma lista de codigos visiveis exatos (ex.: ['LD-10', 'LD-12']) se o usuario especificou imoveis. O backend consulta a carteira real, congela os alvos e exige confirmacao explicita.",
+  strict: true,
+  parameters: {
+    type: "object",
+    properties: {
+      imovel_codigos: {
+        type: ["array", "null"],
+        items: { type: "string" },
+        description: "Lista opcional de codigos visiveis exatos dos imoveis a arquivar, ou null para todos os leads nao angariados.",
+      },
+    },
+    required: ["imovel_codigos"],
+    additionalProperties: false,
+  },
+} as const;
+
 const PARAMETROS_IMOVEL = {
   imovel_codigo: { type: ["string", "null"], description: "Código visível exato do imóvel." },
   imovel_id: { type: ["string", "null"], description: "ID interno somente quando veio do contexto ou de uma ferramenta." },
@@ -190,6 +210,7 @@ export const DEFINICOES_FERRAMENTAS_ACOES = [
   DEFINICAO_FERRAMENTA_ABRIR_REVISAO_FOLLOWUP_LOTE,
   DEFINICAO_FERRAMENTA_PREPARAR_RASCUNHO_RESPOSTA,
   DEFINICAO_FERRAMENTA_PREPARAR_STATUS_SEM_RESPOSTA,
+  DEFINICAO_FERRAMENTA_PREPARAR_ARQUIVAMENTO_LEADS,
   DEFINICAO_FERRAMENTA_REGISTRAR_TENTATIVA,
   DEFINICAO_FERRAMENTA_CRIAR_FOLLOWUP,
   DEFINICAO_FERRAMENTA_REAGENDAR_FOLLOWUP,
@@ -349,6 +370,69 @@ export function normalizarAcao(valor: unknown): AcaoAssistente | null {
           alterados,
           ignorados,
           totalAlterados: alterados.length,
+          totalIgnorados: ignorados.length,
+        },
+      } : {}),
+    };
+  }
+
+  if (acao.tipo === "arquivar_leads_em_lote") {
+    const imoveisBrutos = Array.isArray(entidade.imoveis) ? entidade.imoveis : [];
+    const imoveis = imoveisBrutos.flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const imovel = item as Record<string, unknown>;
+      const id = texto(imovel.id);
+      const statusPreparado = texto(imovel.statusPreparado);
+      if (!UUID.test(id) || !statusPreparado) return [];
+      return [{
+        id,
+        codigo: texto(imovel.codigo) || "Sem código",
+        endereco: texto(imovel.endereco) || "Endereço não informado",
+        statusPreparado,
+      }];
+    });
+    const quantidade = Number(dados.quantidade);
+    if (!Number.isInteger(quantidade) || quantidade !== imoveis.length) return null;
+
+    const arquivados = Array.isArray(resultado?.arquivados)
+      ? resultado.arquivados.flatMap((item) => {
+          if (!item || typeof item !== "object") return [];
+          const registro = item as Record<string, unknown>;
+          const id = texto(registro.id);
+          return UUID.test(id) ? [{ id, codigo: texto(registro.codigo) || "Sem código" }] : [];
+        })
+      : [];
+    const motivosIgnorados = new Set(["nao_elegivel", "imovel_indisponivel"]);
+    const ignorados = Array.isArray(resultado?.ignorados)
+      ? resultado.ignorados.flatMap((item) => {
+          if (!item || typeof item !== "object") return [];
+          const registro = item as Record<string, unknown>;
+          const id = texto(registro.id);
+          const motivo = texto(registro.motivo);
+          return UUID.test(id) && motivosIgnorados.has(motivo)
+            ? [{ id, codigo: texto(registro.codigo) || "Sem código", motivo: motivo as "nao_elegivel" | "imovel_indisponivel" }]
+            : [];
+        })
+      : [];
+    const temResultado = resultado !== null;
+    if (temResultado && (
+      Number(resultado.totalArquivados) !== arquivados.length
+      || Number(resultado.totalIgnorados) !== ignorados.length
+    )) return null;
+
+    return {
+      ...baseDaAcao(acao, "arquivar_leads_em_lote", estado),
+      operacao: "Arquivar leads em lote",
+      impacto: texto(acao.impacto) || (quantidade === 1
+        ? "1 lead não angariado será arquivado, mantendo status e histórico no banco."
+        : `${quantidade} leads não angariados serão arquivados, mantendo status e histórico no banco.`),
+      entidade: { imoveis },
+      dados: { quantidade },
+      ...(temResultado ? {
+        resultado: {
+          arquivados,
+          ignorados,
+          totalArquivados: arquivados.length,
           totalIgnorados: ignorados.length,
         },
       } : {}),
@@ -567,6 +651,25 @@ export async function prepararAlteracaoStatusSemResposta(
   return resultadoRpc(data, "Não foi possível preparar a alteração de status.");
 }
 
+export async function prepararArquivamentoLeads(
+  supabase: SupabaseClient,
+  parametros: { sessaoId: string; imovelIds?: string[] | null },
+): Promise<ResultadoOperacaoAcao> {
+  if (!UUID.test(parametros.sessaoId)) {
+    return { ok: false, erro: "A sessão da conversa é inválida.", codigo: "sessao_invalida" };
+  }
+  const idsValidos = parametros.imovelIds?.filter((id) => UUID.test(id)) || null;
+  const { data, error } = await supabase.rpc("preparar_acao_assistente_arquivar_leads", {
+    p_sessao_id: parametros.sessaoId,
+    p_imovel_ids: idsValidos && idsValidos.length > 0 ? idsValidos : null,
+  });
+  if (error) {
+    console.error("Assistente: falha ao preparar arquivamento de leads:", error.message);
+    return { ok: false, erro: "Não foi possível preparar o arquivamento de leads agora.", codigo: "falha_preparacao" };
+  }
+  return resultadoRpc(data, "Não foi possível preparar o arquivamento de leads.");
+}
+
 export async function confirmarAcaoAssistente(
   supabase: SupabaseClient,
   acaoId: string,
@@ -735,6 +838,61 @@ export async function executarPreparacaoStatusSemResposta(
         codigo: imovel.codigo,
         endereco: imovel.endereco,
         tentativas: imovel.tentativas,
+      })),
+      exigeConfirmacao: true,
+      executada: false,
+    },
+    acao: resultado.acao,
+  };
+}
+
+export async function executarPreparacaoArquivamentoLeads(
+  args: Record<string, unknown>,
+  supabase: SupabaseClient,
+  userId: string,
+  sessaoId?: string,
+): Promise<{ dados: unknown; bloco?: undefined; acao?: AcaoAssistente }> {
+  const codigosBrutos = Array.isArray(args.imovel_codigos)
+    ? args.imovel_codigos.map((item) => texto(item)).filter(Boolean)
+    : [];
+  let imovelIds: string[] | null = null;
+
+  if (codigosBrutos.length > 0) {
+    const codigosUnicos = [...new Set(codigosBrutos.map((c) => c.toUpperCase()))];
+    const { data, error } = await supabase
+      .from("imoveis")
+      .select("id, codigo")
+      .eq("user_id", userId);
+    if (error) {
+      return { dados: { preparada: false, motivo: "Não foi possível consultar os imóveis informados com segurança." } };
+    }
+    const encontrados = ((data || []) as Array<{ id: string; codigo: string | null }>).filter(
+      (item) => item.codigo && codigosUnicos.includes(item.codigo.trim().toUpperCase()),
+    );
+    imovelIds = encontrados.map((item) => item.id);
+    if (imovelIds.length === 0) {
+      return { dados: { preparada: false, motivo: "Não encontrei os imóveis informados na sua carteira." } };
+    }
+  }
+
+  const resultado = await prepararArquivamentoLeads(supabase, {
+    sessaoId: sessaoId || "",
+    imovelIds,
+  });
+  if (!resultado.ok) return { dados: { preparada: false, motivo: resultado.erro, codigo: resultado.codigo } };
+  if (resultado.acao.tipo !== "arquivar_leads_em_lote") {
+    return { dados: { preparada: false, motivo: "A ação preparada não corresponde ao arquivamento solicitado." } };
+  }
+  return {
+    dados: {
+      preparada: true,
+      acaoId: resultado.acao.id,
+      quantidade: resultado.acao.dados.quantidade,
+      imoveis: resultado.acao.entidade.imoveis.slice(0, 50).map((imovel) => ({
+        id: imovel.id,
+        codigo: imovel.codigo,
+        endereco: imovel.endereco,
+        status: imovel.statusPreparado,
       })),
       exigeConfirmacao: true,
       executada: false,

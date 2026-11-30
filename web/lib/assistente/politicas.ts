@@ -6,6 +6,7 @@ export type TipoAcaoOperacionalAssistente =
   | "agendar_visita"
   | "criar_compromisso"
   | "alterar_status_sem_resposta_em_lote"
+  | "arquivar_leads_em_lote"
   | "registrar_tentativa"
   | "criar_followup"
   | "reagendar_followup"
@@ -34,6 +35,7 @@ export const POLITICAS_ACOES_ASSISTENTE: Record<TipoAcaoOperacionalAssistente, P
   agendar_visita: { nivel: "high", modo: "confirmacao", reversivel: true },
   criar_compromisso: { nivel: "high", modo: "confirmacao", reversivel: true },
   alterar_status_sem_resposta_em_lote: { nivel: "high", modo: "confirmacao", reversivel: false },
+  arquivar_leads_em_lote: { nivel: "high", modo: "confirmacao", reversivel: true },
   registrar_tentativa: { nivel: "high", modo: "confirmacao", reversivel: true },
   criar_followup: { nivel: "low", modo: "automatico", reversivel: true },
   reagendar_followup: { nivel: "low", modo: "automatico", reversivel: true },

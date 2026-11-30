@@ -239,6 +239,7 @@ export function sinalDoProprietario(imovel: Imovel, hoje: string): SinalPropriet
  * ensina a ignorá-la.
  */
 export function linhaTemperatura(imovel: Imovel, hoje: string): LinhaTemperatura | null {
+  if (imovel.arquivado === true) return null;
   if ((STATUS_TERMINAL_NEGATIVE as readonly string[]).includes(imovel.status)) return null;
   if (isPausado(imovel)) return null;
 

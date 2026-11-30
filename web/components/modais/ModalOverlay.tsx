@@ -34,6 +34,7 @@ import ModalMensagemDisponibilidadeLote from "./ModalMensagemDisponibilidadeLote
 import ModalLocacaoLote from "./ModalLocacaoLote";
 import ModalRecebimentoRepassesLote from "./ModalRecebimentoRepassesLote";
 import ModalRetirada from "./ModalRetirada";
+import ModalArquivarLeads from "./ModalArquivarLeads";
 
 export default function ModalOverlay() {
   const { modal, fecharModal } = useUiModal();
@@ -110,6 +111,7 @@ export default function ModalOverlay() {
         {modal?.tipo === "retiradaCarteira" && modal.id && modal.modoRetirada && (
           <ModalRetirada imovelId={modal.id} modo={modal.modoRetirada} />
         )}
+        {modal?.tipo === "arquivarLeads" && <ModalArquivarLeads imovelIds={modal.ids} />}
       </div>
     </div>
   );

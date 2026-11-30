@@ -646,6 +646,7 @@ function Contexto({
                 <strong>{codigoImovel(imovel)}</strong>
                 {imovel.tipo ? <span>{imovel.tipo}</span> : null}
                 {imovel.retirado ? <span className="mensagens-tag-retirado">Retirado</span> : null}
+                {imovel.arquivado ? <span className="mensagens-tag-retirado">Arquivado</span> : null}
               </div>
               {imovel.edificio ? <p>{imovel.edificio}</p> : null}
               <p>{imovel.endereco || "Endereço não informado"}</p>
@@ -732,6 +733,13 @@ function Contexto({
                 <strong>Retirado da carteira</strong>
                 <small>{resumoRetirada(imovel)}</small>
                 {imovel.retiradoObservacao ? <small>{imovel.retiradoObservacao}</small> : null}
+              </div>
+            ) : null}
+            {imovel.arquivado ? (
+              <div className="mensagens-contexto-campo amplo mensagens-contexto-retirada" role="status" data-aviso-lead-arquivado>
+                <span>Situação na carteira</span>
+                <strong>Lead arquivado respondeu</strong>
+                <small>A mensagem foi registrada normalmente e o lead continua arquivado até você decidir reativar.</small>
               </div>
             ) : null}
             <div className="mensagens-contexto-campo amplo">

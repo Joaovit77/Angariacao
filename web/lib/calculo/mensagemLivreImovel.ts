@@ -21,14 +21,15 @@ export const STATUS_BLOQUEIAM_MENSAGEM_LIVRE = ["Perdido", "Locado"] as const;
 export interface EstadoImovelMensagemLivre {
   status: string | null | undefined;
   retirado?: boolean | null;
+  arquivado?: boolean | null;
 }
 
 /** O imóvel não aceita mais mensagem livre vinculada a ele. */
 export function imovelBloqueiaMensagemLivre(imovel: EstadoImovelMensagemLivre): boolean {
-  if (imovel.retirado === true) return true;
+  if (imovel.retirado === true || imovel.arquivado === true) return true;
   const bloqueados: readonly string[] = STATUS_BLOQUEIAM_MENSAGEM_LIVRE;
   return bloqueados.includes(imovel.status ?? "");
 }
 
 export const AVISO_IMOVEL_INATIVO_MENSAGEM =
-  "Este imóvel não está ativo (Perdido, Locado ou retirado). Não é possível agendar mensagem vinculada a ele.";
+  "Este imóvel não está ativo (Perdido, Locado, retirado ou arquivado). Não é possível agendar mensagem vinculada a ele.";

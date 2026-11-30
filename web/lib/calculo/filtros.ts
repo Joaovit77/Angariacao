@@ -19,10 +19,10 @@ export interface FiltrosPipeline {
   finalidade: string;
 }
 
-/** "retirados" é o terceiro modo: os imóveis que o proprietário tirou da
-    carteira. Não é um filtro a mais — é a separação entre o que está em jogo
-    e o que já saiu. Ver `filtrarImoveis`. */
-export type PipelineViewMode = "kanban" | "lista" | "retirados";
+/** "retirados" mostra imóveis captados que saíram da carteira; "arquivados"
+    mostra leads não angariados arquivados (ex.: pausa na prospecção). Ambos
+    saem do Pipeline ativo (Lista e Kanban). Ver `filtrarImoveis`. */
+export type PipelineViewMode = "kanban" | "lista" | "retirados" | "arquivados";
 
 /** Qual identificação ganha destaque nos cards e na primeira coluna da Lista. */
 export type PipelineIdentificacao = "codigo" | "referenciaCrm";
@@ -143,13 +143,16 @@ export function filtrarImoveis(
   // digita não resolve nada — "Jose" continuaria não achando "José".
   const s = semAcento(filters.search || "").trim();
   return imoveis.filter((i) => {
-    /* Retirado sai do Pipeline ATIVO e só aparece na própria aba.
-       Deixá-lo nas outras duas transformaria a aba num filtro decorativo: a
-       carteira continuaria anunciando como em jogo um imóvel que o
-       proprietário já tirou — na conta da supervisora, 189 de 640. O
-       corte é aqui, e não na tela, para o contador "X de Y", o Kanban e a
-       Lista concordarem sem cada um ter que lembrar da regra. */
-    if (viewMode === "retirados" ? !i.retirado : !!i.retirado) return false;
+    /* Retirado e Arquivado saem do Pipeline ATIVO e só aparecem nas próprias
+       abas. O corte é aqui, e não na tela, para o contador "X de Y", o Kanban
+       e a Lista concordarem sem cada um ter que lembrar da regra. */
+    if (viewMode === "retirados") {
+      if (!i.retirado) return false;
+    } else if (viewMode === "arquivados") {
+      if (!i.arquivado) return false;
+    } else if (i.retirado || i.arquivado) {
+      return false;
+    }
     if (filters.tipo && i.tipo !== filters.tipo) return false;
     if (filters.bairro && !chaveFiltroLocalizacao(i.bairro).includes(chaveFiltroLocalizacao(filters.bairro))) return false;
     if (filters.status && i.status !== filters.status) return false;

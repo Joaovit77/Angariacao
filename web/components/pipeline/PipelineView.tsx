@@ -37,11 +37,12 @@ import {
 } from "@/lib/calculo/filtros";
 import { daysInCurrentStatus, diasSemMovimento, isPausado, isStale } from "@/lib/calculo/motor";
 import { resumoRetirada } from "@/lib/calculo/retiradaCarteira";
+import { leadsElegiveisParaArquivamento, podeArquivarLead, resumoArquivamento } from "@/lib/calculo/arquivamentoCarteira";
 import { MODELOS_WHATSAPP, modeloPadraoWhatsapp } from "@/lib/calculo/whatsapp";
 import { FINALIDADES_IMOVEL, ROTULO_FINALIDADE_IMOVEL, ROTULO_FINALIDADE_IMOVEL_DESCONHECIDA, STATUS_ALL, STATUS_COLORS, STATUS_COM_ANUNCIO, TIPOS_IMOVEL } from "@/lib/constantes";
 import { todayISO } from "@/lib/datas";
 import { fmtDate } from "@/lib/formatadores";
-import { aplicarMudancaDeStatus, excluirImovel, salvarImovel } from "@/lib/mutacoes";
+import { aplicarMudancaDeStatus, excluirImovel, reativarLeadsArquivadosEmLote, salvarImovel } from "@/lib/mutacoes";
 import { useAppStore } from "@/lib/store";
 import { useRegistrarSuperficieBloqueante } from "@/lib/superficiesBloqueantes";
 import type { Imovel } from "@/lib/tipos";
@@ -728,6 +729,7 @@ function Drawer({ imovel }: { imovel: Imovel }) {
             {/* Só para retirado: quando e por que saiu (C2). O que não se sabe
                 aparece como "não informado", nunca inventado. */}
             {imovel.retirado === true && <InfoDrawer label="Retirada" value={resumoRetirada(imovel)} />}
+            {imovel.arquivado === true && <InfoDrawer label="Arquivamento" value={resumoArquivamento(imovel)} />}
           </div>
           {outrosDoProprietario.length > 0 && (
             <div className="drawer-section" aria-label="Outros imóveis deste proprietário">
@@ -880,6 +882,18 @@ function Drawer({ imovel }: { imovel: Imovel }) {
           <button type="button" className="btn btn-ghost" onClick={fecharDrawer}>
             Fechar painel
           </button>
+          {imovel.arquivado === true && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={async () => {
+                const r = await reativarLeadsArquivadosEmLote([imovel.id]);
+                if (r.ok) fecharDrawer();
+              }}
+            >
+              Reativar
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-ghost btn-danger"
@@ -904,6 +918,7 @@ export default function PipelineView() {
   const abordagens = useAppStore((s) => s.abordagens);
   const abrirModal = useUiModal((s) => s.abrirModal);
   const abrirLocacaoEmLote = useUiModal((s) => s.abrirLocacaoEmLote);
+  const abrirArquivarLeads = useUiModal((s) => s.abrirArquivarLeads);
   const [selecionados, setSelecionados] = useState<Set<string>>(() => new Set());
   const {
     filters,
@@ -942,7 +957,11 @@ export default function PipelineView() {
   useEffect(() => {
     const limparSelecao = () => setSelecionados(new Set());
     window.addEventListener("repasses:atualizados", limparSelecao);
-    return () => window.removeEventListener("repasses:atualizados", limparSelecao);
+    window.addEventListener("imoveis:arquivados", limparSelecao);
+    return () => {
+      window.removeEventListener("repasses:atualizados", limparSelecao);
+      window.removeEventListener("imoveis:arquivados", limparSelecao);
+    };
   }, []);
 
   // A seleção com algum imóvel de venda não abre o fluxo: o lote é
@@ -967,6 +986,8 @@ export default function PipelineView() {
   const filtrados = filtrarImoveis(imoveis, filters, viewMode, colFilters);
   const assinaturaFiltros = JSON.stringify([viewMode, filters, colFilters, colSort]);
   const totalRetirados = useMemo(() => imoveis.filter((i) => i.retirado).length, [imoveis]);
+  const totalArquivados = useMemo(() => imoveis.filter((i) => i.arquivado).length, [imoveis]);
+  const elegiveisArquivamento = useMemo(() => leadsElegiveisParaArquivamento(imoveis), [imoveis]);
   // Quantos proprietários sem retorno estão prontos para uma cutucada. O botão
   // só aparece quando há alguém — com a fila vazia ele seria só ruído.
   const prontosFollowUp = useMemo(
@@ -991,7 +1012,7 @@ export default function PipelineView() {
 
   function trocarVisualizacao(novoModo: PipelineViewMode) {
     if (novoModo === viewMode) return;
-    if (novoModo !== "lista") setSelecionados(new Set());
+    setSelecionados(new Set());
     const doc = document as Document & {
       startViewTransition?: (atualizar: () => void) => { finished: Promise<void> };
     };
@@ -1025,8 +1046,9 @@ export default function PipelineView() {
       <div className="page-head">
         <div>
           <p className="page-sub">
-            {imoveis.length - totalRetirados} imóveis na carteira (todos os status)
+            {imoveis.length - totalRetirados - totalArquivados} imóveis na carteira (todos os status)
             {totalRetirados > 0 && ` · ${totalRetirados} retirados`}
+            {totalArquivados > 0 && ` · ${totalArquivados} arquivados`}
           </p>
         </div>
         <div className="page-actions">
@@ -1058,6 +1080,16 @@ export default function PipelineView() {
               onClick={() => abrirModal("confirmarDisponibilidade")}
             >
               🏠 Confirmar disponibilidade ({prontosDisponibilidade})
+            </button>
+          )}
+          {elegiveisArquivamento.length > 0 && (
+            <button
+              type="button"
+              className="btn"
+              title="Arquivar leads que nunca foram angariados, sem apagar do banco"
+              onClick={() => abrirArquivarLeads()}
+            >
+              📦 Arquivar leads ({elegiveisArquivamento.length})
             </button>
           )}
           <button type="button" className="btn" onClick={() => abrirModal("preCadastro")}>
@@ -1177,11 +1209,36 @@ export default function PipelineView() {
               <button type="button" className="btn btn-primary btn-sm" onClick={marcarSelecionadosComoLocados}>
                 Marcar como locado
               </button>
+              {imoveis.some((i) => selecionados.has(i.id) && podeArquivarLead(i)) && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => abrirArquivarLeads([...selecionados])}
+                >
+                  Arquivar
+                </button>
+              )}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelecionados(new Set())}>Limpar</button>
+            </div>
+          )}
+          {viewMode === "arquivados" && selecionados.size > 0 && (
+            <div className="pipeline-acoes-massa">
+              <span>{selecionados.size} selecionado(s)</span>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={async () => {
+                  const r = await reativarLeadsArquivadosEmLote([...selecionados]);
+                  if (r.ok) setSelecionados(new Set());
+                }}
+              >
+                Reativar selecionados
+              </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelecionados(new Set())}>Limpar</button>
             </div>
           )}
           <span className="pipeline-result-count" id="pipeline-result-count">
-            {filtrados.length} de {viewMode === "retirados" ? totalRetirados : imoveis.length - totalRetirados}
+            {filtrados.length} de {viewMode === "retirados" ? totalRetirados : viewMode === "arquivados" ? totalArquivados : imoveis.length - totalRetirados - totalArquivados}
           </span>
           <div className="view-toggle">
             <button
@@ -1210,6 +1267,16 @@ export default function PipelineView() {
                 Retirados <span className="view-toggle-contador">{totalRetirados}</span>
               </button>
             )}
+            {totalArquivados > 0 && (
+              <button
+                type="button"
+                className={viewMode === "arquivados" ? "active" : ""}
+                onClick={() => trocarVisualizacao("arquivados")}
+                title="Leads não angariados arquivados (sem exclusão do banco)"
+              >
+                Arquivados <span className="view-toggle-contador">{totalArquivados}</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1230,7 +1297,7 @@ export default function PipelineView() {
               imoveis={ordenarPipelineLista(filtrados, colSort)}
               todos={imoveis}
               selecionados={selecionados}
-              permitirSelecao={viewMode === "lista"}
+              permitirSelecao={viewMode === "lista" || viewMode === "arquivados"}
               assinaturaFiltros={assinaturaFiltros}
               aoAlternar={alternarSelecionado}
               aoAlternarTodos={alternarTodos}

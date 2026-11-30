@@ -51,11 +51,14 @@ import { podeDesdobrar } from "@/lib/calculo/desdobramento";
 import { descreverDuplicados, imoveisDuplicados } from "@/lib/calculo/duplicidade";
 import { unidadesDesdobradas } from "@/lib/calculo/motor";
 import { podeReativarNaCarteira, podeRetirarDaCarteira, resumoRetirada } from "@/lib/calculo/retiradaCarteira";
+import { podeArquivarLead, podeReativarLeadArquivado, resumoArquivamento } from "@/lib/calculo/arquivamentoCarteira";
 import {
   aplicarMudancaDeStatus,
+  arquivarLeadsEmLote,
   definirRetiradoDaCarteira,
   excluirImovel,
   numOrNull,
+  reativarLeadsArquivadosEmLote,
   salvarImovel,
   uid,
 } from "@/lib/mutacoes";
@@ -656,6 +659,13 @@ export default function ModalImovel({ id, promocao }: { id?: string; promocao?: 
                 <span data-retirada-observacao>Observação: {imovel.retiradoObservacao}</span>
               </>
             ) : null}
+          </p>
+        )}
+        {imovel?.arquivado && (
+          <p className="section-note" style={{ marginBottom: "14px" }} data-imovel-arquivado>
+            Este lead está em <strong>Arquivados</strong> ({resumoArquivamento(imovel)}). Ele não
+            aparece no Pipeline ativo, no follow-up nem no Foco do dia, mas status e histórico
+            continuam salvos no banco. Para trazê-lo de volta, use <strong>Reativar lead</strong>.
           </p>
         )}
         {inicial && (
@@ -1511,6 +1521,36 @@ export default function ModalImovel({ id, promocao }: { id?: string; promocao?: 
           {imovel && podeReativarNaCarteira(imovel) && (
             <button type="button" className="btn btn-ghost" onClick={reativarNaCarteira} disabled={salvando}>
               Reativar imóvel
+            </button>
+          )}
+          {imovel && podeArquivarLead(imovel) && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={salvando}
+              onClick={async () => {
+                setSalvando(true);
+                const r = await arquivarLeadsEmLote([imovel.id]);
+                setSalvando(false);
+                if (r.ok) fecharModal();
+              }}
+            >
+              Arquivar lead
+            </button>
+          )}
+          {imovel && podeReativarLeadArquivado(imovel) && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={salvando}
+              onClick={async () => {
+                setSalvando(true);
+                const r = await reativarLeadsArquivadosEmLote([imovel.id]);
+                setSalvando(false);
+                if (r.ok) fecharModal();
+              }}
+            >
+              Reativar lead
             </button>
           )}
         </div>

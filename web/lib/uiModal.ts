@@ -34,7 +34,8 @@ export type TipoModal =
   | "gerarAnuncio"
   | "mensagemAgendada"
   | "mensagemDisponibilidadeLote"
-  | "retiradaCarteira";
+  | "retiradaCarteira"
+  | "arquivarLeads";
 
 /** Dados trazidos por uma fonte externa. São apenas valores iniciais do
     formulário: o corretor continua vendo, corrigindo e salvando tudo. */
@@ -175,6 +176,7 @@ interface UiModal {
       campo — e é um clique humano que chega aqui, nunca um fluxo automático. */
   abrirImovelDoGarimpo: (promocao: PromocaoDoGarimpo) => void;
   abrirLocacaoEmLote: (imovelIds: string[]) => void;
+  abrirArquivarLeads: (imovelIds?: string[]) => void;
   /** Abre a janela de retirada de UM imóvel. Ação própria e explícita: o
       modo nunca é deduzido do estado do imóvel. Só o ModalImovel a chama. */
   abrirRetirada: (imovelId: string, modo: ModoRetirada) => void;
@@ -232,6 +234,7 @@ export const useUiModal = create<UiModal>((set) => ({
   abrirImovelDoGarimpo: (promocaoDoGarimpo) =>
     set({ modal: { tipo: "imovel", promocaoDoGarimpo } }),
   abrirLocacaoEmLote: (ids) => set({ modal: { tipo: "locarEmLote", ids: [...new Set(ids)] } }),
+  abrirArquivarLeads: (ids) => set({ modal: { tipo: "arquivarLeads", ...(ids ? { ids: [...new Set(ids)] } : {}) } }),
   abrirRetirada: (imovelId, modo) => set({ modal: { tipo: "retiradaCarteira", id: imovelId, modoRetirada: modo } }),
   abrirRetomada: (retomadaImovelId) => set({ modal: { tipo: "mensagemAgendada", retomadaImovelId } }),
   abrirRecebimentoEmLote: (ids) => set({ modal: { tipo: "receberRepassesEmLote", ids: [...new Set(ids)] } }),

@@ -228,10 +228,10 @@ afterEach(() => {
    ================================================================ */
 
 /** sha256 do JSON de cada corpo enviado, capturado na base 91b6335. */
-const CORPO_SIMPLES = "0ed4a230832bb8de45e46119a2aef9cf878217d6794f20dd153248af5e9e6ea7";
+const CORPO_SIMPLES = "acf4b0dd344cc1653dcfa4163f8f1772f37b9245cc46bdc45eb6bec7869b41ee";
 const CORPOS_COM_FERRAMENTA = [
-  "0ed4a230832bb8de45e46119a2aef9cf878217d6794f20dd153248af5e9e6ea7",
-  "f4583fe3aa3cfa71230c5f4914ab037c3a97fbbc7d5490e1776d8e6d0b431f91",
+  "acf4b0dd344cc1653dcfa4163f8f1772f37b9245cc46bdc45eb6bec7869b41ee",
+  "ba44e449afcf6b0d97b68be5950a7de81a248555ae92c8a430eee5e03f6c007c",
 ];
 /** O detalhe do evento final (sem execucao_id e sem duracaoContextoMs, que mede
     tempo real) e a mensagem devolvida (sem id), na base. */

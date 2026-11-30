@@ -103,6 +103,36 @@ export interface AcaoAlterarStatusSemRespostaAssistente extends BaseAcaoAssisten
   };
 }
 
+export interface ImovelAcaoArquivarLead {
+  id: string;
+  codigo: string;
+  endereco: string;
+  statusPreparado: string;
+}
+
+export interface ImovelIgnoradoAcaoArquivarLead {
+  id: string;
+  codigo: string;
+  motivo: "nao_elegivel" | "imovel_indisponivel";
+}
+
+export interface AcaoArquivarLeadsAssistente extends BaseAcaoAssistente {
+  tipo: "arquivar_leads_em_lote";
+  operacao: "Arquivar leads em lote";
+  entidade: {
+    imoveis: ImovelAcaoArquivarLead[];
+  };
+  dados: {
+    quantidade: number;
+  };
+  resultado?: {
+    arquivados: Array<Pick<ImovelAcaoArquivarLead, "id" | "codigo">>;
+    ignorados: ImovelIgnoradoAcaoArquivarLead[];
+    totalArquivados: number;
+    totalIgnorados: number;
+  };
+}
+
 export interface EntidadeAcompanhamentoAssistente {
   imovelId: string;
   codigo: string;
@@ -168,6 +198,7 @@ export type AcaoAssistente =
   | AcaoAgendarVisitaAssistente
   | AcaoCriarCompromissoAssistente
   | AcaoAlterarStatusSemRespostaAssistente
+  | AcaoArquivarLeadsAssistente
   | AcaoRegistrarTentativaAssistente
   | AcaoCriarFollowUpAssistente
   | AcaoReagendarFollowUpAssistente

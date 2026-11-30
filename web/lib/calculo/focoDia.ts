@@ -73,9 +73,11 @@ export function focoInteligenteDoDia(
       nivel: nivelDaPontuacao(pontuacao),
       titulo: `Responder ${rotuloImovel(imovel)}`,
       contexto: linha.previa.texto || "Nova resposta do proprietario",
-      motivo: captacao
-        ? "Uma resposta em captacao pode esfriar se esperar."
-        : "A conversa da carteira esta aguardando tratamento.",
+      motivo: imovel?.arquivado
+        ? "Lead arquivado respondeu no WhatsApp. Revise a conversa e decida se deseja reativar."
+        : captacao
+          ? "Uma resposta em captacao pode esfriar se esperar."
+          : "A conversa da carteira esta aguardando tratamento.",
       destino: "/respostas",
       imovelId: linha.imovelId,
       pontuacao,

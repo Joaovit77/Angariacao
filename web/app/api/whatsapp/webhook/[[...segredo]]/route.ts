@@ -401,11 +401,12 @@ type ImovelOperacional = {
   /** Só o encerramento automático lê: imóvel retirado nunca é encerrado
       pela resposta (ver `encerramentoPorResposta`). */
   retirado: boolean | null;
+  arquivado?: boolean | null;
   /** Presente apenas quando o casamento ocorreu via `telefones_possiveis_canonicos`. */
   telefones_possiveis?: TelefonePossivelImovel[] | null;
 };
 
-const COLUNAS_IMOVEL_OPERACIONAL = "id, codigo, endereco, tentativas, status, status_history, notas, retirado";
+const COLUNAS_IMOVEL_OPERACIONAL = "id, codigo, endereco, tentativas, status, status_history, notas, retirado, arquivado";
 
 /** Carrega o imóvel que o motor escolheu. Se ele já veio no casamento
     legado (que também filtrou `user_id`), reaproveita a linha; senão busca
@@ -958,7 +959,7 @@ export async function POST(
   //    não é ganho da imobiliária.
   const hojeBrasilia = dataOperacionalDeTimestamp(agoraTimestamp()) || hoje;
   let encerramento = encerramentoPorResposta(
-    { status: imovel.status, statusHistory: imovel.status_history, retirado: imovel.retirado },
+    { status: imovel.status, statusHistory: imovel.status_history, retirado: imovel.retirado, arquivado: imovel.arquivado },
     sugestao?.motivoPerda,
     hoje,
     { textoMensagem: mensagem.texto, hojeBrasilia },

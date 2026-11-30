@@ -16,6 +16,7 @@ function tituloDoEstado(acao: AcaoAssistente): string {
   if (acao.estado === "ready_for_confirmation") return "Confirmação necessária";
   if (acao.estado === "succeeded") {
     if (acao.tipo === "alterar_status_sem_resposta_em_lote") return "Alteração concluída";
+    if (acao.tipo === "arquivar_leads_em_lote") return "Leads arquivados";
     if (acao.tipo === "agendar_visita") return "Visita agendada";
     if (acao.tipo === "criar_compromisso") return "Compromisso criado";
     if (acao.tipo === "registrar_tentativa") return "Tentativa registrada";
@@ -72,6 +73,42 @@ export default function AcaoAssistenteCard({ acao, processando, aoConfirmar, aoC
               {acao.resultado.totalIgnorados > 0 && (
                 <>
                   <span>{acao.resultado.totalIgnorados} não alterado{acao.resultado.totalIgnorados === 1 ? "" : "s"}</span>
+                  <ul>
+                    {acao.resultado.ignorados.map((imovel) => (
+                      <li key={imovel.id}><b>{imovel.codigo}</b>: {motivoIgnorado(imovel.motivo)}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
+        </>
+      ) : acao.tipo === "arquivar_leads_em_lote" ? (
+        <>
+          <dl className={styles.acaoDetalhes}>
+            <div><dt>Operação</dt><dd>{acao.operacao}</dd></div>
+            <div><dt>Destino</dt><dd>Aba Arquivados (status preservado)</dd></div>
+            <div><dt>Leads preparados</dt><dd>{acao.dados.quantidade}</dd></div>
+            <div className={styles.acaoLinhaCompleta}><dt>Impacto</dt><dd>{acao.impacto}</dd></div>
+          </dl>
+          <details className={styles.acaoLista} open={acao.dados.quantidade <= 5}>
+            <summary>Ver {acao.dados.quantidade === 1 ? "1 lead" : `${acao.dados.quantidade} leads`}</summary>
+            <ul>
+              {acao.entidade.imoveis.map((imovel) => (
+                <li key={imovel.id}>
+                  <strong>{imovel.codigo}</strong>
+                  <span>{imovel.endereco}</span>
+                  <small>Status mantido: {imovel.statusPreparado}</small>
+                </li>
+              ))}
+            </ul>
+          </details>
+          {acao.resultado && (
+            <div className={styles.acaoResultado}>
+              <strong>{acao.resultado.totalArquivados} arquivado{acao.resultado.totalArquivados === 1 ? "" : "s"}</strong>
+              {acao.resultado.totalIgnorados > 0 && (
+                <>
+                  <span>{acao.resultado.totalIgnorados} não arquivado{acao.resultado.totalIgnorados === 1 ? "" : "s"}</span>
                   <ul>
                     {acao.resultado.ignorados.map((imovel) => (
                       <li key={imovel.id}><b>{imovel.codigo}</b>: {motivoIgnorado(imovel.motivo)}</li>

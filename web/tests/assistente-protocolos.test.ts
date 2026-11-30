@@ -179,6 +179,7 @@ describe("protocolos comerciais no Assistente", () => {
       "abrir_revisao_followup_lote",
       "preparar_rascunho_resposta",
       "preparar_alteracao_status_sem_resposta",
+      "preparar_arquivamento_leads",
       "registrar_tentativa_contato",
       "criar_followup",
       "reagendar_followup",

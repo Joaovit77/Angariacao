@@ -80,6 +80,10 @@ export interface DbImovelRow {
   retirado_em?: string | null;
   retirado_motivo?: string | null;
   retirado_observacao?: string | null;
+  /** Opcionais: só o arquivamento/reativação os escreve, e o `toDbImovel`
+      nunca os manda para não sobrescrever o estado ao editar o cadastro. */
+  arquivado?: boolean | null;
+  arquivado_em?: string | null;
   /** Opcionais: ausentes numa linha anterior à migration 20261006200215, num
       select parcial ou num payload parcial do Realtime. O `toDbImovel` manda
       `finalidade` e `valor_venda` só quando o imóvel traz o campo (IV-2), e
@@ -361,6 +365,8 @@ export function fromDbImovel(r: DbImovelRow): Imovel {
     retiradoEm: r.retirado_em || null,
     retiradoMotivo: motivoRetiradaDoBanco(r.retirado_motivo),
     retiradoObservacao: r.retirado_observacao || null,
+    ...("arquivado" in r ? { arquivado: !!r.arquivado } : {}),
+    ...("arquivado_em" in r ? { arquivadoEm: r.arquivado_em || null } : {}),
     // Só cria a chave quando a coluna veio na linha, como `estado`: o
     // `toDbImovel` grava `finalidade` e `valor_venda` sempre que o imóvel traz
     // o campo, então uma linha parcial (ou anterior à migration) que virasse
@@ -394,6 +400,8 @@ export const CAMPOS_IMOVEL_SEM_ESCRITA_GARANTIDA = [
   { coluna: "retirado_em", campo: "retiradoEm", gravavel: false },
   { coluna: "retirado_motivo", campo: "retiradoMotivo", gravavel: false },
   { coluna: "retirado_observacao", campo: "retiradoObservacao", gravavel: false },
+  { coluna: "arquivado", campo: "arquivado", gravavel: false },
+  { coluna: "arquivado_em", campo: "arquivadoEm", gravavel: false },
 ] as const satisfies readonly { coluna: keyof DbImovelRow; campo: keyof Imovel; gravavel: boolean }[];
 
 export type CampoImovelSemEscritaGarantida = (typeof CAMPOS_IMOVEL_SEM_ESCRITA_GARANTIDA)[number];

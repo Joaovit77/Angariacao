@@ -55,7 +55,22 @@ interface EstadoAssistente {
 const ContextoEstadoAssistente = createContext<EstadoAssistente | null>(null);
 
 function sincronizarAgendaDaAcao(acao: AcaoAssistente | undefined): void {
-  if (!acao || acao.tipo === "alterar_status_sem_resposta_em_lote" || acao.tipo === "registrar_tentativa") return;
+  if (!acao) return;
+  if (acao.tipo === "arquivar_leads_em_lote") {
+    if (acao.estado !== "succeeded" || !acao.resultado?.arquivados.length) return;
+    const arquivadosIds = new Set(acao.resultado.arquivados.map((item) => item.id));
+    const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    const { imoveis, setImoveis } = useAppStore.getState();
+    setImoveis(
+      imoveis.map((item) =>
+        arquivadosIds.has(item.id)
+          ? { ...item, arquivado: true, arquivadoEm: item.arquivadoEm || hoje }
+          : item,
+      ),
+    );
+    return;
+  }
+  if (acao.tipo === "alterar_status_sem_resposta_em_lote" || acao.tipo === "registrar_tentativa") return;
   if (acao.estado !== "succeeded" || !acao.resultado?.agendaId) return;
   const { agenda, setAgenda } = useAppStore.getState();
   if (acao.tipo === "reagendar_followup") {
@@ -114,14 +129,14 @@ function sincronizarAgendaDaAcao(acao: AcaoAssistente | undefined): void {
 function acaoParaHistorico(
   acao: AcaoAssistente,
 ): NonNullable<ItemHistoricoAssistente["acao"]> {
-  if (acao.tipo === "alterar_status_sem_resposta_em_lote") {
+  if (acao.tipo === "alterar_status_sem_resposta_em_lote" || acao.tipo === "arquivar_leads_em_lote") {
     return {
       id: acao.id,
       tipo: acao.tipo,
       estado: acao.estado,
       entidade: { imoveis: acao.entidade.imoveis.slice(0, 100) },
       dados: acao.dados,
-    };
+    } as NonNullable<ItemHistoricoAssistente["acao"]>;
   }
   if (acao.tipo === "agendar_visita") {
     return {

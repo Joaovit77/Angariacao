@@ -209,6 +209,12 @@ const APRESENTACOES: Record<string, ApresentacaoAtividade> = {
     interpretacao: "Preparar ou executar a mudança conforme a confirmação do usuário.",
     icone: "imoveis",
   },
+  arquivar_leads_em_lote: {
+    titulo: "Arquivamento de leads",
+    pedido: "Foi solicitado o arquivamento de leads não angariados.",
+    interpretacao: "Preparar ou executar o arquivamento conforme a confirmação do usuário.",
+    icone: "imoveis",
+  },
   registrar_tentativa: {
     titulo: "Tentativa de contato",
     pedido: "Foi solicitado o registro de uma tentativa de contato.",
@@ -349,6 +355,12 @@ const TITULOS_ACOES: Record<string, TitulosAcao> = {
     executada: "Status alterado para Sem resposta pelo Assistente",
     cancelada: "Mudança para Sem resposta cancelada",
     bloqueada: "Mudança para Sem resposta não executada",
+  },
+  arquivar_leads_em_lote: {
+    preparada: "Arquivamento de leads preparado",
+    executada: "Leads arquivados pelo Assistente",
+    cancelada: "Arquivamento de leads cancelado",
+    bloqueada: "Arquivamento de leads não executado",
   },
   registrar_tentativa: {
     preparada: "Tentativa de contato preparada",
