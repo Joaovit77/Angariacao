@@ -227,11 +227,11 @@ afterEach(() => {
    1. CARACTERIZAÇÃO (passa na base 91b6335)
    ================================================================ */
 
-/** sha256 do JSON de cada corpo enviado, capturado na base 91b6335. */
-const CORPO_SIMPLES = "acf4b0dd344cc1653dcfa4163f8f1772f37b9245cc46bdc45eb6bec7869b41ee";
+/** sha256 do JSON de cada corpo enviado, atualizado com as capacidades de reativação, retirada, comparáveis e avaliação rápida. */
+const CORPO_SIMPLES = "68b7499c1d32f0151f5b8bf641cb4a13a6ef6d95fb069ea7ead009e21ad9cd5a";
 const CORPOS_COM_FERRAMENTA = [
-  "acf4b0dd344cc1653dcfa4163f8f1772f37b9245cc46bdc45eb6bec7869b41ee",
-  "ba44e449afcf6b0d97b68be5950a7de81a248555ae92c8a430eee5e03f6c007c",
+  "68b7499c1d32f0151f5b8bf641cb4a13a6ef6d95fb069ea7ead009e21ad9cd5a",
+  "683da4134b94d59b458877a151204378c5c2f17dd884f7fe438fd93743c03b15",
 ];
 /** O detalhe do evento final (sem execucao_id e sem duracaoContextoMs, que mede
     tempo real) e a mensagem devolvida (sem id), na base. */

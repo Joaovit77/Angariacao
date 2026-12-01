@@ -35,11 +35,15 @@ import {
   executarPreparacaoCriacaoCompromisso,
   executarPreparacaoAgendamentoVisita,
   executarPreparacaoArquivamentoLeads,
+  executarPreparacaoReativacaoLeads,
+  executarPreparacaoRetiradaImovel,
   executarPreparacaoStatusSemResposta,
   FERRAMENTA_ABRIR_REVISAO_FOLLOWUP_LOTE,
   FERRAMENTA_PREPARAR_CRIACAO_COMPROMISSO,
   FERRAMENTA_PREPARAR_AGENDAMENTO_VISITA,
   FERRAMENTA_PREPARAR_ARQUIVAMENTO_LEADS,
+  FERRAMENTA_PREPARAR_REATIVACAO_LEADS,
+  FERRAMENTA_PREPARAR_RETIRADA_IMOVEL,
   FERRAMENTA_PREPARAR_RASCUNHO_RESPOSTA,
   FERRAMENTA_PREPARAR_STATUS_SEM_RESPOSTA,
   prepararRevisaoFollowUpLote,
@@ -238,7 +242,48 @@ export function normalizarPedidoAssistente(valor: unknown): PedidoAssistente | n
           dados: { quantidade: quantidadeStatus },
         }
       : undefined;
-    const acao = acaoVisita || acaoCompromisso || acaoStatusSemResposta || acaoArquivarLeads || acaoTentativa;
+    const acaoReativarLeads = a
+      && a.tipo === "reativar_leads_em_lote"
+      && typeof a.estado === "string"
+      && ESTADOS_ACAO.has(a.estado)
+      && UUID.test(String(a.id || ""))
+      && entidade
+      && Number.isInteger(quantidadeStatus)
+      && quantidadeStatus >= imoveisArquivar.length
+      ? {
+          id: String(a.id),
+          tipo: "reativar_leads_em_lote" as const,
+          estado: a.estado as NonNullable<PedidoAssistente["historico"][number]["acao"]>["estado"],
+          entidade: { imoveis: imoveisArquivar },
+          dados: { quantidade: quantidadeStatus },
+        }
+      : undefined;
+    const acaoRetirarImovel = a
+      && a.tipo === "retirar_imovel_da_carteira"
+      && typeof a.estado === "string"
+      && ESTADOS_ACAO.has(a.estado)
+      && UUID.test(String(a.id || ""))
+      && entidade
+      && UUID.test(String(entidade.imovelId || ""))
+      && dados
+      && typeof dados.motivo === "string"
+      ? {
+          id: String(a.id),
+          tipo: "retirar_imovel_da_carteira" as const,
+          estado: a.estado as NonNullable<PedidoAssistente["historico"][number]["acao"]>["estado"],
+          entidade: {
+            imovelId: String(entidade.imovelId),
+            codigo: String(entidade.codigo || "Sem código"),
+            endereco: String(entidade.endereco || "Endereço não informado"),
+            responsavel: String(entidade.responsavel || "Não informado"),
+          },
+          dados: {
+            motivo: dados.motivo.slice(0, 80),
+            observacao: typeof dados.observacao === "string" ? dados.observacao.slice(0, 1000) : null,
+          },
+        }
+      : undefined;
+    const acao = acaoVisita || acaoCompromisso || acaoStatusSemResposta || acaoArquivarLeads || acaoReativarLeads || acaoRetirarImovel || acaoTentativa;
     return texto ? [{ papel: m.papel, texto, ...(resultados.length ? { resultados } : {}), ...(acao ? { acao } : {}) }] : [];
   });
   const sessaoId = typeof bruto.sessaoId === "string" && UUID.test(bruto.sessaoId) ? bruto.sessaoId : undefined;
@@ -493,6 +538,21 @@ export async function responderComAssistente(pedido: PedidoAssistente, supabase:
               userId,
               pedido.sessaoId,
             )
+        : chamada.name === FERRAMENTA_PREPARAR_REATIVACAO_LEADS
+          ? await executarPreparacaoReativacaoLeads(
+              args,
+              supabase,
+              userId,
+              pedido.sessaoId,
+            )
+        : chamada.name === FERRAMENTA_PREPARAR_RETIRADA_IMOVEL
+          ? await executarPreparacaoRetiradaImovel(
+              args,
+              supabase,
+              userId,
+              pedido.contexto,
+              pedido.sessaoId,
+            )
         : ehFerramentaAcompanhamento(chamada.name)
           ? await executarAcaoAcompanhamento(
               chamada.name,
@@ -524,6 +584,10 @@ export async function responderComAssistente(pedido: PedidoAssistente, supabase:
       ? `Encontrei ${acaoPendente.dados.quantidade === 1 ? "1 imóvel elegível" : `${acaoPendente.dados.quantidade} imóveis elegíveis`}. Nenhuma alteração foi feita ainda. Revise a lista e confirme para mudar o status para Sem resposta.`
       : acaoPendente.tipo === "arquivar_leads_em_lote"
       ? `Encontrei ${acaoPendente.dados.quantidade === 1 ? "1 lead não angariado elegível" : `${acaoPendente.dados.quantidade} leads não angariados elegíveis`}. Nenhum imóvel foi arquivado ainda. Revise a lista e confirme para enviar para Arquivados.`
+      : acaoPendente.tipo === "reativar_leads_em_lote"
+      ? `Encontrei ${acaoPendente.dados.quantidade === 1 ? "1 lead arquivado elegível" : `${acaoPendente.dados.quantidade} leads arquivados elegíveis`}. Nenhum imóvel foi reativado ainda. Revise a lista e confirme para trazê-los de volta ao Pipeline.`
+      : acaoPendente.tipo === "retirar_imovel_da_carteira"
+      ? `Preparei a retirada do imóvel ${acaoPendente.entidade.codigo} da carteira. Nada foi alterado ainda. Revise o motivo no card e confirme para movê-lo para Retirados.`
       : acaoPendente.tipo === "agendar_visita"
       ? "Preparei a visita. Revise os dados abaixo e confirme somente se estiver tudo certo."
       : acaoPendente.tipo === "criar_compromisso"
@@ -556,7 +620,7 @@ export async function responderComAssistente(pedido: PedidoAssistente, supabase:
       ferramentasChamadas,
       entidadesUtilizadas: [
         pedido.contexto.entidade?.id,
-        ...(acaoPendente?.tipo === "alterar_status_sem_resposta_em_lote" || acaoPendente?.tipo === "arquivar_leads_em_lote"
+        ...(acaoPendente?.tipo === "alterar_status_sem_resposta_em_lote" || acaoPendente?.tipo === "arquivar_leads_em_lote" || acaoPendente?.tipo === "reativar_leads_em_lote"
           ? acaoPendente.entidade.imoveis.map((imovel) => imovel.id)
           : acaoPendente
             ? [acaoPendente.entidade.imovelId]

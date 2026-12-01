@@ -12,7 +12,7 @@ import { respostaSobreCapacidades } from "@/lib/assistente/capacidades";
 import { metadadosExecucaoIa } from "@/lib/ia/observabilidade";
 import { registrarEvento } from "@/lib/servidor/registro";
 import { admin, ambiente } from "@/app/api/google/_comum";
-import { espelharCompromisso } from "@/app/api/google/_espelho";
+import { espelharCompromisso, removerEventosGoogleDeImoveisEncerrados } from "@/app/api/google/_espelho";
 import type { AcaoAssistente, MensagemAssistente, RespostaAssistente } from "@/lib/assistente/tipos";
 import { chamadaOpenAIRealAutorizada } from "@/lib/servidor/openai-real";
 import {
@@ -59,12 +59,16 @@ function registrarAcao(
   resultado: "sugerido" | "respondido" | "bloqueado" | "erro",
   motivo: string,
 ) {
-  const ehLoteImoveis = acao.tipo === "alterar_status_sem_resposta_em_lote" || acao.tipo === "arquivar_leads_em_lote";
+  const ehLoteImoveis =
+    acao.tipo === "alterar_status_sem_resposta_em_lote"
+    || acao.tipo === "arquivar_leads_em_lote"
+    || acao.tipo === "reativar_leads_em_lote";
   const idsImoveis = ehLoteImoveis
     ? acao.entidade.imoveis.map((imovel) => imovel.id)
     : [acao.entidade.imovelId];
   const agendaId = ehLoteImoveis
     || acao.tipo === "registrar_tentativa"
+    || acao.tipo === "retirar_imovel_da_carteira"
     ? null
     : acao.resultado?.agendaId;
   registrarEvento({
@@ -79,7 +83,7 @@ function registrarAcao(
         "assistente_acoes",
         ...(acao.tipo === "alterar_status_sem_resposta_em_lote"
           ? ["imoveis", "status_history"]
-          : acao.tipo === "arquivar_leads_em_lote"
+          : acao.tipo === "arquivar_leads_em_lote" || acao.tipo === "reativar_leads_em_lote" || acao.tipo === "retirar_imovel_da_carteira"
             ? ["imoveis"]
             : acao.tipo === "registrar_tentativa" ? ["imoveis", "tentativas"] : ["agenda"]),
         ...(!ehLoteImoveis && acao.entidade.imovelId ? ["imoveis"] : []),
@@ -91,7 +95,7 @@ function registrarAcao(
         "sessao-da-conversa",
         "payload-congelado",
         ...(ehLoteImoveis ? ["elegibilidade-revalidada-na-confirmacao"] : []),
-        ...(acao.tipo === "registrar_tentativa" ? ["imovel-revalidado-na-confirmacao"] : []),
+        ...(acao.tipo === "registrar_tentativa" || acao.tipo === "retirar_imovel_da_carteira" ? ["imovel-revalidado-na-confirmacao"] : []),
         ...(acao.nivelAutonomia === "low" ? ["politica-baixo-risco"] : []),
       ],
       resultado,
@@ -108,6 +112,14 @@ function espelharCompromissoDepois(userId: string, agendaId: string): void {
     if (!resultado.ok && resultado.falha !== "sem-conexao-google" && resultado.falha !== "nao-configurado") {
       console.warn("Assistente: não foi possível espelhar o compromisso no Google Agenda —", resultado.falha);
     }
+  });
+}
+
+function removerEventosEncerradosDepois(userId: string, imovelIds: readonly string[]): void {
+  const env = ambiente();
+  if (!env || imovelIds.length === 0) return;
+  after(async () => {
+    await removerEventosGoogleDeImoveisEncerrados(env, admin(env), userId, imovelIds);
   });
 }
 
@@ -174,7 +186,13 @@ export async function POST(request: Request) {
       sucesso ? "respondido" : resultado.acao.estado === "failed" ? "erro" : "bloqueado",
       resultado.repetida ? "execucao-ja-concluida" : resultado.acao.estado,
     );
-    if (sucesso && resultado.acao.tipo !== "alterar_status_sem_resposta_em_lote" && resultado.acao.tipo !== "arquivar_leads_em_lote" && resultado.acao.tipo !== "registrar_tentativa" && resultado.acao.resultado?.agendaId && !resultado.repetida) {
+    if (sucesso && resultado.acao.tipo === "arquivar_leads_em_lote" && resultado.acao.resultado?.arquivados.length && !resultado.repetida) {
+      removerEventosEncerradosDepois(auth.user.id, resultado.acao.resultado.arquivados.map((item) => item.id));
+    }
+    if (sucesso && resultado.acao.tipo === "retirar_imovel_da_carteira" && resultado.acao.resultado?.imovelId && !resultado.repetida) {
+      removerEventosEncerradosDepois(auth.user.id, [resultado.acao.resultado.imovelId]);
+    }
+    if (sucesso && resultado.acao.tipo !== "alterar_status_sem_resposta_em_lote" && resultado.acao.tipo !== "arquivar_leads_em_lote" && resultado.acao.tipo !== "reativar_leads_em_lote" && resultado.acao.tipo !== "retirar_imovel_da_carteira" && resultado.acao.tipo !== "registrar_tentativa" && resultado.acao.resultado?.agendaId && !resultado.repetida) {
       espelharCompromissoDepois(auth.user.id, resultado.acao.resultado.agendaId);
     }
     return respostaAcao(textoResultadoConfirmacao(resultado.acao), resultado.acao);
@@ -211,7 +229,13 @@ export async function POST(request: Request) {
       sucesso ? "respondido" : resultado.acao.estado === "failed" ? "erro" : "bloqueado",
       resultado.repetida ? "execucao-ja-concluida" : resultado.acao.estado,
     );
-    if (sucesso && resultado.acao.tipo !== "alterar_status_sem_resposta_em_lote" && resultado.acao.tipo !== "arquivar_leads_em_lote" && resultado.acao.tipo !== "registrar_tentativa" && resultado.acao.resultado?.agendaId && !resultado.repetida) {
+    if (sucesso && resultado.acao.tipo === "arquivar_leads_em_lote" && resultado.acao.resultado?.arquivados.length && !resultado.repetida) {
+      removerEventosEncerradosDepois(auth.user.id, resultado.acao.resultado.arquivados.map((item) => item.id));
+    }
+    if (sucesso && resultado.acao.tipo === "retirar_imovel_da_carteira" && resultado.acao.resultado?.imovelId && !resultado.repetida) {
+      removerEventosEncerradosDepois(auth.user.id, [resultado.acao.resultado.imovelId]);
+    }
+    if (sucesso && resultado.acao.tipo !== "alterar_status_sem_resposta_em_lote" && resultado.acao.tipo !== "arquivar_leads_em_lote" && resultado.acao.tipo !== "reativar_leads_em_lote" && resultado.acao.tipo !== "retirar_imovel_da_carteira" && resultado.acao.tipo !== "registrar_tentativa" && resultado.acao.resultado?.agendaId && !resultado.repetida) {
       espelharCompromissoDepois(auth.user.id, resultado.acao.resultado.agendaId);
     }
     return respostaAcao(textoResultadoConfirmacao(resultado.acao), resultado.acao);
@@ -228,7 +252,7 @@ export async function POST(request: Request) {
       registrarAcao(auth.user.id, "ia-assistente-acao-preparada", acao, "sugerido", "aguardando-confirmacao");
     } else if (acao?.estado === "succeeded") {
       registrarAcao(auth.user.id, "ia-assistente-acao-executada", acao, "respondido", acao.motivo.codigo);
-      if (acao.tipo !== "alterar_status_sem_resposta_em_lote" && acao.tipo !== "arquivar_leads_em_lote" && acao.tipo !== "registrar_tentativa" && acao.resultado?.agendaId) {
+      if (acao.tipo !== "alterar_status_sem_resposta_em_lote" && acao.tipo !== "arquivar_leads_em_lote" && acao.tipo !== "reativar_leads_em_lote" && acao.tipo !== "retirar_imovel_da_carteira" && acao.tipo !== "registrar_tentativa" && acao.resultado?.agendaId) {
         espelharCompromissoDepois(auth.user.id, acao.resultado.agendaId);
       }
     }

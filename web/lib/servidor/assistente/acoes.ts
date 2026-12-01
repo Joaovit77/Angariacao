@@ -23,6 +23,8 @@ export const FERRAMENTA_ABRIR_REVISAO_FOLLOWUP_LOTE = "abrir_revisao_followup_lo
 export const FERRAMENTA_PREPARAR_RASCUNHO_RESPOSTA = "preparar_rascunho_resposta";
 export const FERRAMENTA_PREPARAR_STATUS_SEM_RESPOSTA = "preparar_alteracao_status_sem_resposta";
 export const FERRAMENTA_PREPARAR_ARQUIVAMENTO_LEADS = "preparar_arquivamento_leads";
+export const FERRAMENTA_PREPARAR_REATIVACAO_LEADS = "preparar_reativacao_leads";
+export const FERRAMENTA_PREPARAR_RETIRADA_IMOVEL = "preparar_retirada_imovel";
 export const FERRAMENTA_REGISTRAR_TENTATIVA = "registrar_tentativa_contato";
 export const FERRAMENTA_CRIAR_FOLLOWUP = "criar_followup";
 export const FERRAMENTA_REAGENDAR_FOLLOWUP = "reagendar_followup";
@@ -128,6 +130,54 @@ export const DEFINICAO_FERRAMENTA_PREPARAR_ARQUIVAMENTO_LEADS = {
   },
 } as const;
 
+export const DEFINICAO_FERRAMENTA_PREPARAR_REATIVACAO_LEADS = {
+  type: "function" as const,
+  name: FERRAMENTA_PREPARAR_REATIVACAO_LEADS,
+  description: "Prepara, sem executar, a reativacao de leads arquivados de volta para o Pipeline ativo, mantendo status e historico intactos. Passe imovel_codigos como null para todos os leads arquivados ou uma lista de codigos visiveis exatos. Exige confirmacao explicita.",
+  strict: true,
+  parameters: {
+    type: "object",
+    properties: {
+      imovel_codigos: {
+        type: ["array", "null"],
+        items: { type: "string" },
+        description: "Lista opcional de codigos visiveis exatos dos leads arquivados a reativar, ou null para todos.",
+      },
+    },
+    required: ["imovel_codigos"],
+    additionalProperties: false,
+  },
+} as const;
+
+export const DEFINICAO_FERRAMENTA_PREPARAR_RETIRADA_IMOVEL = {
+  type: "function" as const,
+  name: FERRAMENTA_PREPARAR_RETIRADA_IMOVEL,
+  description: "Prepara, sem executar, a retirada de UM imovel captado (Angariado, Autorizacao assinada ou Publicado) da carteira ativa para a aba Retirados, encerrando compromissos pendentes dele na Agenda. Exige codigo ou ID do imovel e motivo da lista fechada. Se motivo for 'outro', observacao e obrigatoria. Nunca executa sem confirmacao explicita.",
+  strict: true,
+  parameters: {
+    type: "object",
+    properties: {
+      imovel_codigo: { type: ["string", "null"], description: "Codigo visivel exato do imovel, ex.: LD-152." },
+      imovel_id: { type: ["string", "null"], description: "ID interno somente quando veio do contexto ou de uma ferramenta." },
+      motivo: {
+        type: "string",
+        enum: [
+          "locado-proprietario",
+          "locado-outra-imobiliaria",
+          "reservado-outra-imobiliaria",
+          "vendido",
+          "desistiu",
+          "nao-e-mais-proprietario",
+          "outro",
+        ],
+      },
+      observacao: { type: ["string", "null"], description: "Observacao opcional (obrigatoria quando motivo for 'outro')." },
+    },
+    required: ["imovel_codigo", "imovel_id", "motivo", "observacao"],
+    additionalProperties: false,
+  },
+} as const;
+
 const PARAMETROS_IMOVEL = {
   imovel_codigo: { type: ["string", "null"], description: "Código visível exato do imóvel." },
   imovel_id: { type: ["string", "null"], description: "ID interno somente quando veio do contexto ou de uma ferramenta." },
@@ -211,6 +261,8 @@ export const DEFINICOES_FERRAMENTAS_ACOES = [
   DEFINICAO_FERRAMENTA_PREPARAR_RASCUNHO_RESPOSTA,
   DEFINICAO_FERRAMENTA_PREPARAR_STATUS_SEM_RESPOSTA,
   DEFINICAO_FERRAMENTA_PREPARAR_ARQUIVAMENTO_LEADS,
+  DEFINICAO_FERRAMENTA_PREPARAR_REATIVACAO_LEADS,
+  DEFINICAO_FERRAMENTA_PREPARAR_RETIRADA_IMOVEL,
   DEFINICAO_FERRAMENTA_REGISTRAR_TENTATIVA,
   DEFINICAO_FERRAMENTA_CRIAR_FOLLOWUP,
   DEFINICAO_FERRAMENTA_REAGENDAR_FOLLOWUP,
@@ -436,6 +488,99 @@ export function normalizarAcao(valor: unknown): AcaoAssistente | null {
           totalIgnorados: ignorados.length,
         },
       } : {}),
+    };
+  }
+
+  if (acao.tipo === "reativar_leads_em_lote") {
+    const imoveisBrutos = Array.isArray(entidade.imoveis) ? entidade.imoveis : [];
+    const imoveis = imoveisBrutos.flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const imovel = item as Record<string, unknown>;
+      const id = texto(imovel.id);
+      const statusPreparado = texto(imovel.statusPreparado);
+      if (!UUID.test(id) || !statusPreparado) return [];
+      return [{
+        id,
+        codigo: texto(imovel.codigo) || "Sem código",
+        endereco: texto(imovel.endereco) || "Endereço não informado",
+        statusPreparado,
+      }];
+    });
+    const quantidade = Number(dados.quantidade);
+    if (!Number.isInteger(quantidade) || quantidade !== imoveis.length) return null;
+
+    const reativados = Array.isArray(resultado?.reativados)
+      ? resultado.reativados.flatMap((item) => {
+          if (!item || typeof item !== "object") return [];
+          const registro = item as Record<string, unknown>;
+          const id = texto(registro.id);
+          return UUID.test(id) ? [{ id, codigo: texto(registro.codigo) || "Sem código" }] : [];
+        })
+      : [];
+    const motivosIgnorados = new Set(["nao_elegivel", "imovel_indisponivel"]);
+    const ignorados = Array.isArray(resultado?.ignorados)
+      ? resultado.ignorados.flatMap((item) => {
+          if (!item || typeof item !== "object") return [];
+          const registro = item as Record<string, unknown>;
+          const id = texto(registro.id);
+          const motivo = texto(registro.motivo);
+          return UUID.test(id) && motivosIgnorados.has(motivo)
+            ? [{ id, codigo: texto(registro.codigo) || "Sem código", motivo: motivo as "nao_elegivel" | "imovel_indisponivel" }]
+            : [];
+        })
+      : [];
+    const temResultado = resultado !== null;
+    if (temResultado && (
+      Number(resultado.totalReativados) !== reativados.length
+      || Number(resultado.totalIgnorados) !== ignorados.length
+    )) return null;
+
+    return {
+      ...baseDaAcao(acao, "reativar_leads_em_lote", estado),
+      operacao: "Reativar leads arquivados",
+      impacto: texto(acao.impacto) || (quantidade === 1
+        ? "1 lead arquivado voltará para o Pipeline ativo no mesmo status."
+        : `${quantidade} leads arquivados voltarão para o Pipeline ativo nos mesmos status.`),
+      entidade: { imoveis },
+      dados: { quantidade },
+      ...(temResultado ? {
+        resultado: {
+          reativados,
+          ignorados,
+          totalReativados: reativados.length,
+          totalIgnorados: ignorados.length,
+        },
+      } : {}),
+    };
+  }
+
+  if (acao.tipo === "retirar_imovel_da_carteira") {
+    const imovelId = texto(entidade.imovelId);
+    const motivo = texto(dados.motivo);
+    if (!UUID.test(imovelId) || !motivo) return null;
+    return {
+      ...baseDaAcao(acao, "retirar_imovel_da_carteira", estado),
+      operacao: "Retirar imóvel da carteira",
+      impacto: texto(acao.impacto) || "O imóvel sairá do Pipeline ativo para a aba Retirados e compromissos pendentes dele serão encerrados automaticamente.",
+      entidade: {
+        imovelId,
+        codigo: texto(entidade.codigo) || "Sem código",
+        endereco: texto(entidade.endereco) || "Endereço não informado",
+        responsavel: texto(entidade.responsavel) || "Não informado",
+      },
+      dados: {
+        motivo,
+        observacao: texto(dados.observacao) || null,
+      },
+      ...(resultado && UUID.test(texto(resultado.imovelId))
+        ? {
+            resultado: {
+              imovelId: texto(resultado.imovelId),
+              retiradoEm: texto(resultado.retiradoEm),
+              motivo: texto(resultado.motivo) || motivo,
+            },
+          }
+        : {}),
     };
   }
 
@@ -670,6 +815,48 @@ export async function prepararArquivamentoLeads(
   return resultadoRpc(data, "Não foi possível preparar o arquivamento de leads.");
 }
 
+export async function prepararReativacaoLeads(
+  supabase: SupabaseClient,
+  parametros: { sessaoId: string; imovelIds?: string[] | null },
+): Promise<ResultadoOperacaoAcao> {
+  if (!UUID.test(parametros.sessaoId)) {
+    return { ok: false, erro: "A sessão da conversa é inválida.", codigo: "sessao_invalida" };
+  }
+  const idsValidos = parametros.imovelIds?.filter((id) => UUID.test(id)) || null;
+  const { data, error } = await supabase.rpc("preparar_acao_assistente_reativar_leads", {
+    p_sessao_id: parametros.sessaoId,
+    p_imovel_ids: idsValidos && idsValidos.length > 0 ? idsValidos : null,
+  });
+  if (error) {
+    console.error("Assistente: falha ao preparar reativação de leads:", error.message);
+    return { ok: false, erro: "Não foi possível preparar a reativação de leads agora.", codigo: "falha_preparacao" };
+  }
+  return resultadoRpc(data, "Não foi possível preparar a reativação de leads.");
+}
+
+export async function prepararRetiradaImovel(
+  supabase: SupabaseClient,
+  parametros: { sessaoId: string; imovelId: string; motivo: string; observacao: string | null },
+): Promise<ResultadoOperacaoAcao> {
+  if (!UUID.test(parametros.sessaoId)) {
+    return { ok: false, erro: "A sessão da conversa é inválida.", codigo: "sessao_invalida" };
+  }
+  if (!UUID.test(parametros.imovelId)) {
+    return { ok: false, erro: "Selecione um imóvel válido.", codigo: "imovel_invalido" };
+  }
+  const { data, error } = await supabase.rpc("preparar_acao_assistente_retirar_imovel", {
+    p_sessao_id: parametros.sessaoId,
+    p_imovel_id: parametros.imovelId,
+    p_motivo: parametros.motivo,
+    p_observacao: parametros.observacao,
+  });
+  if (error) {
+    console.error("Assistente: falha ao preparar retirada de imóvel:", error.message);
+    return { ok: false, erro: "Não foi possível preparar a retirada do imóvel agora.", codigo: "falha_preparacao" };
+  }
+  return resultadoRpc(data, "Não foi possível preparar a retirada do imóvel.");
+}
+
 export async function confirmarAcaoAssistente(
   supabase: SupabaseClient,
   acaoId: string,
@@ -894,6 +1081,96 @@ export async function executarPreparacaoArquivamentoLeads(
         endereco: imovel.endereco,
         status: imovel.statusPreparado,
       })),
+      exigeConfirmacao: true,
+      executada: false,
+    },
+    acao: resultado.acao,
+  };
+}
+
+export async function executarPreparacaoReativacaoLeads(
+  args: Record<string, unknown>,
+  supabase: SupabaseClient,
+  userId: string,
+  sessaoId?: string,
+): Promise<{ dados: unknown; bloco?: undefined; acao?: AcaoAssistente }> {
+  const codigosBrutos = Array.isArray(args.imovel_codigos)
+    ? args.imovel_codigos.map((item) => texto(item)).filter(Boolean)
+    : [];
+  let imovelIds: string[] | null = null;
+
+  if (codigosBrutos.length > 0) {
+    const codigosUnicos = [...new Set(codigosBrutos.map((c) => c.toUpperCase()))];
+    const { data, error } = await supabase
+      .from("imoveis")
+      .select("id, codigo")
+      .eq("user_id", userId)
+      .eq("arquivado", true);
+    if (error) {
+      return { dados: { preparada: false, motivo: "Não foi possível consultar os leads arquivados informados." } };
+    }
+    const encontrados = ((data || []) as Array<{ id: string; codigo: string | null }>).filter(
+      (item) => item.codigo && codigosUnicos.includes(item.codigo.trim().toUpperCase()),
+    );
+    imovelIds = encontrados.map((item) => item.id);
+    if (imovelIds.length === 0) {
+      return { dados: { preparada: false, motivo: "Não encontrei os códigos informados na aba Arquivados." } };
+    }
+  }
+
+  const resultado = await prepararReativacaoLeads(supabase, {
+    sessaoId: sessaoId || "",
+    imovelIds,
+  });
+  if (!resultado.ok) return { dados: { preparada: false, motivo: resultado.erro, codigo: resultado.codigo } };
+  if (resultado.acao.tipo !== "reativar_leads_em_lote") {
+    return { dados: { preparada: false, motivo: "A ação preparada não corresponde à reativação solicitada." } };
+  }
+  return {
+    dados: {
+      preparada: true,
+      acaoId: resultado.acao.id,
+      quantidade: resultado.acao.dados.quantidade,
+      imoveis: resultado.acao.entidade.imoveis.slice(0, 50).map((imovel) => ({
+        id: imovel.id,
+        codigo: imovel.codigo,
+        endereco: imovel.endereco,
+        status: imovel.statusPreparado,
+      })),
+      exigeConfirmacao: true,
+      executada: false,
+    },
+    acao: resultado.acao,
+  };
+}
+
+export async function executarPreparacaoRetiradaImovel(
+  args: Record<string, unknown>,
+  supabase: SupabaseClient,
+  userId: string,
+  contexto: ContextoAssistente,
+  sessaoId?: string,
+): Promise<{ dados: unknown; bloco?: undefined; acao?: AcaoAssistente }> {
+  const resolvido = await resolverImovelAcompanhamento(args, supabase, userId, contexto);
+  if (!resolvido.ok) return { dados: { preparada: false, motivo: resolvido.motivo } };
+
+  const resultado = await prepararRetiradaImovel(supabase, {
+    sessaoId: sessaoId || "",
+    imovelId: resolvido.imovelId,
+    motivo: texto(args.motivo),
+    observacao: texto(args.observacao) || null,
+  });
+  if (!resultado.ok) return { dados: { preparada: false, motivo: resultado.erro, codigo: resultado.codigo } };
+  if (resultado.acao.tipo !== "retirar_imovel_da_carteira") {
+    return { dados: { preparada: false, motivo: "A ação preparada não corresponde à retirada solicitada." } };
+  }
+  return {
+    dados: {
+      preparada: true,
+      acaoId: resultado.acao.id,
+      imovel: resultado.acao.entidade.codigo,
+      motivo: resultado.acao.dados.motivo,
+      observacao: resultado.acao.dados.observacao,
       exigeConfirmacao: true,
       executada: false,
     },

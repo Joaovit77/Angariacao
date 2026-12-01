@@ -79,7 +79,7 @@ import {
   sugerirNaTentativaPendente,
 } from "@/lib/calculo/webhookWhatsapp";
 import { after } from "next/server";
-import { espelharCompromisso } from "../../../google/_espelho";
+import { espelharCompromisso, removerEventosGoogleDeImoveisEncerrados } from "../../../google/_espelho";
 import { ambiente as ambienteGoogle } from "../../../google/_comum";
 import { transcreverAudio } from "../../_transcricao";
 import { ehAudio } from "@/lib/calculo/transcricao";
@@ -1011,6 +1011,12 @@ export async function POST(
       encerramento = null;
     } else {
       efeitosReais.encerramento = "aplicado-confirmado";
+      const envG = ambienteGoogle();
+      if (envG) {
+        after(async () => {
+          await removerEventosGoogleDeImoveisEncerrados(envG, supabase, userId, [imovel.id]);
+        });
+      }
       // Deixa na tela por que o estado mudou. Sem isto a explicação existiria
       // só no log do servidor, que o corretor não lê.
       await supabase.rpc("registrar_nota_whatsapp", {

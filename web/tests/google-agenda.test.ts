@@ -221,4 +221,20 @@ describe("nenhum compromisso é criado fora do caminho que espelha", () => {
     expect(rota).toContain("espelharCompromissoDoWebhook(");
     expect(rota).toContain("espelharCompromisso(env, supabase, userId, agendaId)");
   });
+
+  it("remove eventos do Google Agenda quando imóveis encerram compromissos automaticamente", () => {
+    const espelho = readFileSync(join(raiz, "app/api/google/_espelho.ts"), "utf8");
+    const mutacoes = readFileSync(join(raiz, "lib/mutacoes.ts"), "utf8");
+    const webhook = readFileSync(
+      join(raiz, "app/api/whatsapp/webhook/[[...segredo]]/route.ts"),
+      "utf8",
+    );
+    const assistente = readFileSync(join(raiz, "app/api/assistente/route.ts"), "utf8");
+
+    expect(espelho).toContain("removerEventosGoogleDeImoveisEncerrados");
+    expect(espelho).toContain("google_event_id: null");
+    expect(mutacoes).toContain("removerEncerradosDoGoogle(");
+    expect(webhook).toContain("removerEventosGoogleDeImoveisEncerrados(");
+    expect(assistente).toContain("removerEventosEncerradosDepois(");
+  });
 });

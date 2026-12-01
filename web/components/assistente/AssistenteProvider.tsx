@@ -21,7 +21,7 @@ import { respostaSobreCapacidades } from "@/lib/assistente/capacidades";
 import { compactarBlocosParaHistorico } from "@/lib/assistente/historico";
 import type { AcaoAssistente, ContextoAssistente, ItemHistoricoAssistente, MensagemAssistente } from "@/lib/assistente/tipos";
 import { rascunharResposta } from "@/lib/ia";
-import { aplicarEncerramentoAgendaLocal, MOTIVO_AGENDA_IMOVEL_ARQUIVADO } from "@/lib/calculo/agenda";
+import { aplicarEncerramentoAgendaLocal, MOTIVO_AGENDA_IMOVEL_ARQUIVADO, MOTIVO_AGENDA_IMOVEL_RETIRADO } from "@/lib/calculo/agenda";
 import { useAppStore } from "@/lib/store";
 import { useUiModal } from "@/lib/uiModal";
 
@@ -74,6 +74,38 @@ function sincronizarAgendaDaAcao(acao: AcaoAssistente | undefined): void {
       [...arquivadosIds],
       MOTIVO_AGENDA_IMOVEL_ARQUIVADO,
     );
+    if (novaAgenda !== agenda) setAgenda(novaAgenda);
+    return;
+  }
+  if (acao.tipo === "reativar_leads_em_lote") {
+    if (acao.estado !== "succeeded" || !acao.resultado?.reativados.length) return;
+    const reativadosIds = new Set(acao.resultado.reativados.map((item) => item.id));
+    const { imoveis, setImoveis } = useAppStore.getState();
+    setImoveis(
+      imoveis.map((item) =>
+        reativadosIds.has(item.id) ? { ...item, arquivado: false, arquivadoEm: null } : item,
+      ),
+    );
+    return;
+  }
+  if (acao.tipo === "retirar_imovel_da_carteira") {
+    if (acao.estado !== "succeeded" || !acao.resultado?.imovelId) return;
+    const imovelId = acao.resultado.imovelId;
+    const { imoveis, setImoveis, agenda, setAgenda } = useAppStore.getState();
+    setImoveis(
+      imoveis.map((item) =>
+        item.id === imovelId
+          ? {
+              ...item,
+              retirado: true,
+              retiradoEm: acao.resultado?.retiradoEm || item.retiradoEm,
+              retiradoMotivo: (acao.dados.motivo as typeof item.retiradoMotivo) ?? item.retiradoMotivo,
+              retiradoObservacao: acao.dados.observacao,
+            }
+          : item,
+      ),
+    );
+    const novaAgenda = aplicarEncerramentoAgendaLocal(agenda, [imovelId], MOTIVO_AGENDA_IMOVEL_RETIRADO);
     if (novaAgenda !== agenda) setAgenda(novaAgenda);
     return;
   }
@@ -136,7 +168,7 @@ function sincronizarAgendaDaAcao(acao: AcaoAssistente | undefined): void {
 function acaoParaHistorico(
   acao: AcaoAssistente,
 ): NonNullable<ItemHistoricoAssistente["acao"]> {
-  if (acao.tipo === "alterar_status_sem_resposta_em_lote" || acao.tipo === "arquivar_leads_em_lote") {
+  if (acao.tipo === "alterar_status_sem_resposta_em_lote" || acao.tipo === "arquivar_leads_em_lote" || acao.tipo === "reativar_leads_em_lote") {
     return {
       id: acao.id,
       tipo: acao.tipo,
@@ -144,6 +176,9 @@ function acaoParaHistorico(
       entidade: { imoveis: acao.entidade.imoveis.slice(0, 100) },
       dados: acao.dados,
     } as NonNullable<ItemHistoricoAssistente["acao"]>;
+  }
+  if (acao.tipo === "retirar_imovel_da_carteira") {
+    return { id: acao.id, tipo: acao.tipo, estado: acao.estado, entidade: acao.entidade, dados: acao.dados };
   }
   if (acao.tipo === "agendar_visita") {
     return {

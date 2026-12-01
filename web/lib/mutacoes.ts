@@ -331,7 +331,9 @@ export async function salvarImovel(
     const motivoAntes = motivoEncerramentoAgendaDoImovel(existing);
     const motivoDepois = motivoEncerramentoAgendaDoImovel(data);
     if (motivoDepois && motivoDepois !== motivoAntes) {
+      const antesEncerramento = novaAgenda;
       novaAgenda = aplicarEncerramentoAgendaLocal(novaAgenda, [data.id], motivoDepois);
+      removerEncerradosDoGoogle(antesEncerramento, novaAgenda);
     }
   }
   if (novaAgenda !== agenda) useAppStore.getState().setAgenda(novaAgenda);
@@ -1009,7 +1011,10 @@ export async function definirRetiradoDaCarteira(
   );
   if (retirado) {
     const novaAgenda = aplicarEncerramentoAgendaLocal(agenda, [imovelId], MOTIVO_AGENDA_IMOVEL_RETIRADO);
-    if (novaAgenda !== agenda) setAgenda(novaAgenda);
+    if (novaAgenda !== agenda) {
+      setAgenda(novaAgenda);
+      removerEncerradosDoGoogle(agenda, novaAgenda);
+    }
   }
   toast(retirado ? "Imóvel retirado da carteira. Ele está na aba Retirados." : "Imóvel reativado no Pipeline.");
   await recarregarEstado();
@@ -1132,7 +1137,10 @@ export async function arquivarLeadsEmLote(
     [...gravadosIds],
     MOTIVO_AGENDA_IMOVEL_ARQUIVADO,
   );
-  if (novaAgenda !== agenda) setAgenda(novaAgenda);
+  if (novaAgenda !== agenda) {
+    setAgenda(novaAgenda);
+    removerEncerradosDoGoogle(agenda, novaAgenda);
+  }
   toast(
     gravadosIds.size === 1
       ? "1 lead arquivado. Ele está na aba Arquivados."
@@ -1469,6 +1477,20 @@ export async function salvarMeta(
  * funcionando seria invasivo — ainda mais porque `limparDados` apaga a linha
  * daqui sem ter como apagar o evento de lá.
  */
+function removerEncerradosDoGoogle(antes: AgendaItem[], depois: AgendaItem[]): void {
+  if (antes === depois) return;
+  const pendentesAntes = new Set(antes.filter((a) => !a.done).map((a) => a.id));
+  for (const item of depois) {
+    if (item.done && pendentesAntes.has(item.id)) {
+      void sincronizarCompromisso(item.id, "remover").then((r) => {
+        if (!r.ok && r.falha !== "sem-conexao-google" && r.falha !== "nao-configurado") {
+          console.warn("Google Agenda: não foi possível remover evento encerrado automaticamente —", r.falha);
+        }
+      });
+    }
+  }
+}
+
 function espelharNoGoogle(agendaId: string): void {
   void sincronizarCompromisso(agendaId).then((r) => {
     if (!r.ok && r.falha !== "sem-conexao-google" && r.falha !== "nao-configurado") {

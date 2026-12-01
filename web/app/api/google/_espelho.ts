@@ -125,6 +125,13 @@ export async function espelharCompromisso(
       console.error("Google Agenda: exclusão recusada:", r.status, (await r.text().catch(() => "")).slice(0, 300));
       return { ok: false, falha: "falha-google" };
     }
+    // Limpa o ponteiro quando o compromisso permanece no banco (ex.: encerrado
+    // automaticamente ao sair o imóvel), evitando remoções duplicadas.
+    await db
+      .from("agenda")
+      .update({ google_event_id: null })
+      .eq("id", agendaId)
+      .eq("user_id", userId);
     return { ok: true, eventoId: "" };
   }
 
@@ -218,4 +225,38 @@ export async function espelharCompromisso(
   }
 
   return { ok: true, eventoId: novoId || eventoId };
+}
+
+/**
+ * Remove do Google Agenda eventos espelhados de compromissos que foram
+ * encerrados automaticamente pelo trigger quando o imóvel saiu da carteira.
+ * Conveniência silenciosa: falha externa nunca gera rollback nem bloqueia o fluxo.
+ */
+export async function removerEventosGoogleDeImoveisEncerrados(
+  env: Ambiente,
+  db: SupabaseClient,
+  userId: string,
+  imovelIds: readonly string[],
+): Promise<number> {
+  const unicos = [...new Set(imovelIds.filter(Boolean))];
+  if (unicos.length === 0) return 0;
+  const conta = await contaDoUsuario(env, userId);
+  if (!conta) return 0;
+
+  const { data, error } = await db
+    .from("agenda")
+    .select("id")
+    .eq("user_id", userId)
+    .in("imovel_id", unicos)
+    .eq("done", true)
+    .eq("completion_origin", "automacao")
+    .not("google_event_id", "is", null);
+  if (error || !Array.isArray(data) || data.length === 0) return 0;
+
+  let removidos = 0;
+  for (const linha of data as Array<{ id: string }>) {
+    const r = await espelharCompromisso(env, db, userId, linha.id, { remover: true });
+    if (r.ok) removidos += 1;
+  }
+  return removidos;
 }

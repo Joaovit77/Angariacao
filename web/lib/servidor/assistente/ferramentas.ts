@@ -17,6 +17,20 @@ import { kpisDashboard } from "@/lib/calculo/dashboard";
 import { addDaysISO, agoraISOString, currentMonthKey, inicioDoDiaOperacionalISO, primeiroDiaDoMes, todayISO, ultimoDiaDoMes } from "@/lib/datas";
 import { focoInteligenteDoDia } from "@/lib/calculo/focoDia";
 import { conversasDosImoveis } from "@/lib/calculo/conversas";
+import {
+  DIFERENCIAIS_AVALIACAO,
+  avaliarImovel,
+  compararPretensao,
+  entradaDeImovel,
+  internalComparablesProvider,
+  type ConservacaoAvaliacao,
+  type DiferencialAvaliacao,
+  type EntradaAvaliacao,
+  type FinalidadeAvaliacao,
+} from "@/lib/calculo/avaliacao";
+import { normalizarUf, ufValida } from "@/lib/calculo/geografia";
+import { resolverCidadePadrao } from "@/lib/configuracaoUsuario";
+import { carregarComparaveisMercadoComCliente } from "@/lib/persistencia/comparaveisMercado";
 import type { BlocoAssistente, ContextoAssistente, ItemConversaRespondidaAssistente, ItemHistoricoAssistente, ItemImovelAssistente } from "@/lib/assistente/tipos";
 import { resolverReferenciaImovelHistorico, type ReferenciaImovelResolvida } from "@/lib/assistente/referencias";
 
@@ -208,6 +222,75 @@ export const DEFINICOES_FERRAMENTAS = [
     description: "Calcula os principais indicadores atuais da carteira do usuario.",
     strict: true,
     parameters: { type: "object", properties: {}, required: [], additionalProperties: false },
+  },
+  {
+    type: "function" as const,
+    name: "consultar_mercado_comparaveis",
+    description: "Consulta comparaveis de mercado ja persistidos na base do usuario (comparaveis_mercado) por bairro, cidade, tipo ou quartos, devolvendo estatisticas reais (quantidade, mediana, minimo e maximo de valor anunciado). Nunca inventa precos; se nao houver comparaveis salvos para o filtro, informa explicitamente.",
+    strict: true,
+    parameters: {
+      type: "object",
+      properties: {
+        bairro: { type: ["string", "null"], description: "Bairro para filtrar, ou null." },
+        cidade: { type: ["string", "null"], description: "Cidade para filtrar, ou null." },
+        tipo: { type: ["string", "null"], description: "Tipo do imovel (ex.: Apartamento, Casa), ou null." },
+        quartos: { type: ["integer", "null"], description: "Numero exato de quartos, ou null." },
+        limite: { type: ["integer", "null"], description: "Quantidade maxima de amostras listadas (padrao 10, max 20)." },
+      },
+      required: ["bairro", "cidade", "tipo", "quartos", "limite"],
+      additionalProperties: false,
+    },
+  },
+  {
+    type: "function" as const,
+    name: "fazer_avaliacao_rapida",
+    description: "Executa o motor deterministico oficial de Avaliacao Rapida do Angario usando os imoveis da carteira e os comparaveis de mercado ja salvos na conta. Aceita um codigo de imovel cadastrado (ex.: LD-211) e/ou parametros informados pelo usuario (tipo, bairro, cidade, estado, area_m2, quartos, banheiros, vagas, conservacao, diferenciais, valor_proprietario). Nunca inventa preco quando a amostra e insuficiente.",
+    strict: true,
+    parameters: {
+      type: "object",
+      properties: {
+        codigo_imovel: { type: ["string", "null"], description: "Codigo visivel de um imovel ja cadastrado (ex.: LD-211), ou null para avaliacao avulsa." },
+        finalidade: { type: ["string", "null"], enum: ["locacao", "venda", null], description: "Finalidade da avaliacao (padrao locacao)." },
+        tipo: { type: ["string", "null"], description: "Tipo do imovel (ex.: Apartamento, Casa, Sobrado, Kitnet/Studio, Casa de Condominio, Sala Comercial, Galpao), ou null." },
+        endereco: { type: ["string", "null"], description: "Endereco ou rua do imovel, ou null." },
+        bairro: { type: ["string", "null"], description: "Bairro do imovel, ou null." },
+        cidade: { type: ["string", "null"], description: "Cidade do imovel, ou null para usar a cidade padrao da conta." },
+        estado: { type: ["string", "null"], description: "UF com 2 letras (ex.: PR, SP), ou null para usar a UF padrao da conta." },
+        area_m2: { type: ["number", "null"], description: "Area util/privativa em m2, ou null." },
+        area_total_m2: { type: ["number", "null"], description: "Area total em m2 (opcional), ou null." },
+        quartos: { type: ["integer", "null"], description: "Quantidade de quartos, ou null." },
+        banheiros: { type: ["integer", "null"], description: "Quantidade de banheiros, ou null." },
+        vagas: { type: ["integer", "null"], description: "Quantidade de vagas de garagem, ou null." },
+        conservacao: { type: ["string", "null"], enum: ["Regular", "Bom", "Excelente", null], description: "Estado de conservacao (padrao Bom)." },
+        diferenciais: {
+          type: ["array", "null"],
+          items: {
+            type: "string",
+            enum: ["moveis-planejados", "box-banheiros", "ar-condicionado", "cozinha-equipada", "sacada", "area-lazer"],
+          },
+          description: "Diferenciais do imovel, ou null.",
+        },
+        valor_proprietario: { type: ["number", "null"], description: "Pretensao de valor do proprietario em reais para comparar com a avaliacao, ou null." },
+      },
+      required: [
+        "codigo_imovel",
+        "finalidade",
+        "tipo",
+        "endereco",
+        "bairro",
+        "cidade",
+        "estado",
+        "area_m2",
+        "area_total_m2",
+        "quartos",
+        "banheiros",
+        "vagas",
+        "conservacao",
+        "diferenciais",
+        "valor_proprietario",
+      ],
+      additionalProperties: false,
+    },
   },
 ] as const;
 
@@ -889,6 +972,270 @@ export async function executarFerramenta(
       { rotulo: "Em andamento", valor: String(kpis.emAndamento) },
     ];
     return { dados: { ...kpis, overall: undefined }, bloco: { tipo: "metricas", titulo: "Indicadores da carteira", itens } };
+  }
+
+  if (nome === "consultar_mercado_comparaveis") {
+    const bairro = texto(args.bairro);
+    const cidade = texto(args.cidade);
+    const tipo = texto(args.tipo);
+    const quartos = Number.isInteger(args.quartos) ? Number(args.quartos) : null;
+    const lim = limite(args.limite);
+
+    let consulta = supabase
+      .from("comparaveis_mercado")
+      .select("titulo,tipo,bairro,cidade,quartos,area_m2,valor_anunciado,valor_condominio,portal,ultimo_visto_em")
+      .eq("user_id", userId)
+      .order("ultimo_visto_em", { ascending: false })
+      .limit(100);
+    if (bairro) consulta = consulta.ilike("bairro", padraoIlike(bairro));
+    if (cidade) consulta = consulta.ilike("cidade", padraoIlike(cidade));
+    if (tipo) consulta = consulta.ilike("tipo", padraoIlike(tipo));
+    if (quartos !== null) consulta = consulta.eq("quartos", quartos);
+
+    const { data, error } = await consulta;
+    if (error) throw new Error(`Falha ao consultar comparaveis de mercado: ${error.message}`);
+    const linhas = (data || []) as Array<{
+      titulo: string | null;
+      tipo: string | null;
+      bairro: string | null;
+      cidade: string | null;
+      quartos: number | null;
+      area_m2: number | string | null;
+      valor_anunciado: number | string | null;
+      valor_condominio: number | string | null;
+      portal: string | null;
+      ultimo_visto_em: string | null;
+    }>;
+    const valores = linhas
+      .map((l) => Number(l.valor_anunciado))
+      .filter((v) => Number.isFinite(v) && v > 0)
+      .sort((a, b) => a - b);
+
+    if (valores.length === 0) {
+      return {
+        dados: {
+          totalEncontrado: 0,
+          filtros: { bairro, cidade, tipo, quartos },
+          aviso: "Nenhum comparavel de mercado salvo corresponde a esses filtros na sua conta.",
+        },
+      };
+    }
+
+    const meio = Math.floor(valores.length / 2);
+    const mediana = valores.length % 2 ? valores[meio] : Math.round((valores[meio - 1] + valores[meio]) / 2);
+    const minimo = valores[0];
+    const maximo = valores[valores.length - 1];
+    const fmt = (n: number) => `R$ ${Math.round(n).toLocaleString("pt-BR")}`;
+
+    return {
+      dados: {
+        totalEncontrado: linhas.length,
+        totalComValor: valores.length,
+        filtros: { bairro, cidade, tipo, quartos },
+        medianaValorAnunciado: mediana,
+        minimoValorAnunciado: minimo,
+        maximoValorAnunciado: maximo,
+        amostras: linhas.slice(0, lim).map((l) => ({
+          titulo: l.titulo,
+          tipo: l.tipo,
+          bairro: l.bairro,
+          cidade: l.cidade,
+          quartos: l.quartos,
+          areaM2: l.area_m2 == null ? null : Number(l.area_m2),
+          valorAnunciado: l.valor_anunciado == null ? null : Number(l.valor_anunciado),
+          valorCondominio: l.valor_condominio == null ? null : Number(l.valor_condominio),
+          portal: l.portal,
+        })),
+      },
+      bloco: {
+        tipo: "metricas",
+        titulo: `Comparáveis de mercado${bairro ? ` — ${bairro}` : ""}`,
+        itens: [
+          { rotulo: "Comparáveis encontrados", valor: String(linhas.length) },
+          { rotulo: "Mediana anunciada", valor: fmt(mediana) },
+          { rotulo: "Mínimo anunciado", valor: fmt(minimo) },
+          { rotulo: "Máximo anunciado", valor: fmt(maximo) },
+        ],
+      },
+    };
+  }
+
+  if (nome === "fazer_avaliacao_rapida") {
+    const finalidade: FinalidadeAvaliacao = args.finalidade === "venda" ? "venda" : "locacao";
+    const codigoSolicitado = texto(args.codigo_imovel);
+    const codigoNormalizado = codigoSolicitado ? normalizarCodigoImovel(codigoSolicitado) : null;
+    if (codigoSolicitado && !codigoNormalizado) {
+      return { dados: { erro: "Codigo de imovel invalido." } };
+    }
+
+    const rows = await todosImoveis(supabase, userId, cache);
+    const imoveis = rows.map(fromDbImovel);
+
+    const imovelAlvo = codigoNormalizado
+      ? imoveis.find((item) => (item.codigo || "").toUpperCase() === codigoNormalizado) ?? null
+      : null;
+    if (codigoNormalizado && !imovelAlvo) {
+      return {
+        dados: {
+          imovel: { codigo: codigoNormalizado, encontrado: false },
+          motivo: SEM_IMOVEL_NA_CARTEIRA,
+        },
+      };
+    }
+
+    const baseImovel = imovelAlvo ? entradaDeImovel(imovelAlvo, finalidade) : {};
+    const numPositivo = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+    const intNaoNeg = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+
+    let cidade = texto(args.cidade) ?? baseImovel.cidade ?? null;
+    let estado = normalizarUf(texto(args.estado) ?? baseImovel.estado ?? "");
+    if (!cidade || !ufValida(estado)) {
+      const { data: config } = await supabase
+        .from("user_config")
+        .select("cidade_padrao,uf_padrao")
+        .eq("user_id", userId)
+        .maybeSingle();
+      const padrao = resolverCidadePadrao(
+        config ? { cidadePadrao: config.cidade_padrao, ufPadrao: config.uf_padrao } : null,
+        imoveis,
+      );
+      if (padrao.origem !== "nenhuma") {
+        if (!cidade) cidade = padrao.cidade;
+        if (!ufValida(estado)) estado = padrao.uf;
+      }
+    }
+
+    const tipo = texto(args.tipo) ?? baseImovel.tipo ?? null;
+    const areaM2 = numPositivo(args.area_m2) ?? (baseImovel.areaM2 && baseImovel.areaM2 > 0 ? baseImovel.areaM2 : null);
+    const areaTotalM2 = numPositivo(args.area_total_m2) ?? baseImovel.areaTotalM2 ?? null;
+    const bairro = texto(args.bairro) ?? baseImovel.bairro ?? null;
+    const endereco = texto(args.endereco) ?? baseImovel.endereco ?? bairro ?? "";
+    const quartos = intNaoNeg(args.quartos) ?? baseImovel.quartos ?? 0;
+    const banheiros = intNaoNeg(args.banheiros) ?? baseImovel.banheiros ?? null;
+    const vagas = intNaoNeg(args.vagas) ?? baseImovel.vagas ?? 0;
+    const conservacao: ConservacaoAvaliacao =
+      args.conservacao === "Regular" || args.conservacao === "Excelente" ? args.conservacao : "Bom";
+    const idsDiferenciaisValidos = new Set<string>(DIFERENCIAIS_AVALIACAO.map((d) => d.id));
+    const diferenciais = Array.isArray(args.diferenciais)
+      ? args.diferenciais.filter((d): d is DiferencialAvaliacao => typeof d === "string" && idsDiferenciaisValidos.has(d))
+      : [];
+    const valorProprietario =
+      numPositivo(args.valor_proprietario)
+      ?? (imovelAlvo && (imovelAlvo.valorAluguel || 0) > 0 && finalidade === "locacao" ? Number(imovelAlvo.valorAluguel) : null);
+
+    const camposFaltando: string[] = [];
+    if (!tipo) camposFaltando.push("tipo do imóvel");
+    if (!areaM2) camposFaltando.push("área útil em m²");
+    if (!cidade) camposFaltando.push("cidade");
+    if (!ufValida(estado)) camposFaltando.push("estado (UF)");
+    if (camposFaltando.length > 0) {
+      return {
+        dados: {
+          dadosInsuficientes: true,
+          camposFaltando,
+          aviso: `Faltam dados mínimos para rodar a Avaliação Rápida: ${camposFaltando.join(", ")}.`,
+        },
+      };
+    }
+
+    const entrada: EntradaAvaliacao = {
+      imovelId: imovelAlvo?.id ?? null,
+      finalidade,
+      endereco,
+      bairro,
+      cidade,
+      estado,
+      edificio: baseImovel.edificio ?? null,
+      tipo: tipo!,
+      areaM2: areaM2!,
+      areaTotalM2,
+      quartos,
+      banheiros,
+      vagas,
+      conservacao,
+      diferenciais,
+      latitude: baseImovel.latitude ?? null,
+      longitude: baseImovel.longitude ?? null,
+    };
+
+    const internos = await internalComparablesProvider.buscar(entrada, { imoveis });
+    const externos = await carregarComparaveisMercadoComCliente(supabase, userId, entrada);
+    const resultado = avaliarImovel(entrada, [...internos, ...externos], todayISO());
+    const comparacao = compararPretensao(valorProprietario, resultado.valorRecomendado);
+    const fmt = (n: number) => `R$ ${Math.round(n).toLocaleString("pt-BR")}`;
+
+    const itensBloco = resultado.valorRecomendado != null
+      ? [
+          { rotulo: "Valor recomendado", valor: fmt(resultado.valorRecomendado) },
+          {
+            rotulo: "Faixa sugerida",
+            valor: `${fmt(resultado.valorMinimo ?? resultado.valorRecomendado)} a ${fmt(resultado.valorMaximo ?? resultado.valorRecomendado)}`,
+          },
+          { rotulo: "Confiança", valor: `${resultado.nivelConfianca} (${resultado.scoreConfianca}/100)` },
+          { rotulo: "Comparáveis usados", valor: String(resultado.comparaveis.length) },
+          ...(comparacao && valorProprietario
+            ? [{
+                rotulo: "Pretensão vs. mercado",
+                valor: `${fmt(valorProprietario)} (${comparacao.direcao === "alinhada" ? "alinhada" : `${comparacao.percentual}% ${comparacao.direcao}`})`,
+              }]
+            : []),
+        ]
+      : [
+          { rotulo: "Situação", valor: "Dados insuficientes" },
+          { rotulo: "Comparáveis candidatos", valor: String(resultado.metodologia.comparaveisCandidatos) },
+        ];
+
+    return {
+      dados: {
+        ...(imovelAlvo ? { imovel: { codigo: imovelAlvo.codigo, endereco: imovelAlvo.endereco, bairro: imovelAlvo.bairro } } : {}),
+        entrada: {
+          finalidade: entrada.finalidade,
+          tipo: entrada.tipo,
+          bairro: entrada.bairro,
+          cidade: entrada.cidade,
+          estado: entrada.estado,
+          areaM2: entrada.areaM2,
+          quartos: entrada.quartos,
+          vagas: entrada.vagas,
+          conservacao: entrada.conservacao,
+          diferenciais: entrada.diferenciais,
+        },
+        situacao: resultado.situacao,
+        valorMinimo: resultado.valorMinimo,
+        valorRecomendado: resultado.valorRecomendado,
+        valorMaximo: resultado.valorMaximo,
+        nivelConfianca: resultado.nivelConfianca,
+        scoreConfianca: resultado.scoreConfianca,
+        estrategias: resultado.estrategias,
+        valorProprietario,
+        comparacaoPretensao: comparacao,
+        explicacao: resultado.explicacao,
+        metodologia: {
+          modoAmostra: resultado.metodologia.modoAmostra,
+          comparaveisCandidatos: resultado.metodologia.comparaveisCandidatos,
+          comparaveisAprovados: resultado.metodologia.comparaveisAprovados,
+          comparaveisLocaisAprovados: resultado.metodologia.comparaveisLocaisAprovados,
+          medianaValorM2: resultado.metodologia.medianaValorM2,
+        },
+        comparaveisUsados: resultado.comparaveis.slice(0, 6).map((c) => ({
+          origem: c.origem,
+          codigoOuPortal: c.codigo ?? null,
+          bairro: c.bairro ?? null,
+          tipo: c.tipo,
+          areaM2: c.areaM2 ?? null,
+          quartos: c.quartos ?? null,
+          vagas: c.vagas ?? null,
+          valorAnunciado: c.valorAnunciado,
+          valorAjustado: c.valorAjustado,
+          similaridade: c.similaridade,
+        })),
+      },
+      bloco: {
+        tipo: "metricas",
+        titulo: `Avaliação Rápida${imovelAlvo ? ` — ${imovelAlvo.codigo}` : bairro ? ` — ${bairro}` : ""}`,
+        itens: itensBloco,
+      },
+    };
   }
 
   throw new Error(`Ferramenta desconhecida: ${nome}`);

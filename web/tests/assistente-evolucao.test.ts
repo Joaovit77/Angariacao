@@ -1,0 +1,354 @@
+import { describe, expect, it, vi } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { POLITICAS_ACOES_ASSISTENTE } from "@/lib/assistente/politicas";
+import { CATALOGO_CAPACIDADES_ASSISTENTE } from "@/lib/assistente/capacidades";
+import { textoResultadoConfirmacao } from "@/lib/assistente/confirmacao";
+import {
+  normalizarAcao,
+  prepararReativacaoLeads,
+  prepararRetiradaImovel,
+} from "@/lib/servidor/assistente/acoes";
+import { executarFerramenta } from "@/lib/servidor/assistente/ferramentas";
+
+describe("Evolução do Assistente: reativar arquivados, retirar imóvel e comparáveis de mercado", () => {
+  it("define política de alto risco com confirmação obrigatória para reativação e retirada", () => {
+    expect(POLITICAS_ACOES_ASSISTENTE.reativar_leads_em_lote).toEqual({
+      nivel: "high",
+      modo: "confirmacao",
+      reversivel: true,
+    });
+    expect(POLITICAS_ACOES_ASSISTENTE.retirar_imovel_da_carteira).toEqual({
+      nivel: "high",
+      modo: "confirmacao",
+      reversivel: true,
+    });
+    expect(CATALOGO_CAPACIDADES_ASSISTENTE.some((c) => c.id === "reativar_leads_em_lote")).toBe(true);
+    expect(CATALOGO_CAPACIDADES_ASSISTENTE.some((c) => c.id === "retirar_imovel_da_carteira")).toBe(true);
+    expect(CATALOGO_CAPACIDADES_ASSISTENTE.some((c) => c.id === "consultar_comparaveis_mercado")).toBe(true);
+  });
+
+  it("normaliza e prepara reativar_leads_em_lote via RPC fechada", async () => {
+    const sessaoId = "33333333-3333-4333-8333-333333333333";
+    const acaoBruta = {
+      id: "44444444-4444-4444-8444-444444444444",
+      tipo: "reativar_leads_em_lote",
+      estado: "ready_for_confirmation",
+      expiraEm: "2026-12-01T20:00:00Z",
+      entidade: {
+        imoveis: [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            codigo: "LD-10",
+            endereco: "Rua A, 10",
+            statusPreparado: "Novo contato",
+          },
+        ],
+      },
+      dados: { quantidade: 1 },
+    };
+    const norm = normalizarAcao(acaoBruta);
+    expect(norm?.tipo).toBe("reativar_leads_em_lote");
+    expect(norm?.requerConfirmacao).toBe(true);
+
+    const concluida = normalizarAcao({
+      ...acaoBruta,
+      estado: "succeeded",
+      resultado: {
+        reativados: [{ id: "11111111-1111-4111-8111-111111111111", codigo: "LD-10" }],
+        ignorados: [],
+        totalReativados: 1,
+        totalIgnorados: 0,
+      },
+    });
+    expect(concluida && textoResultadoConfirmacao(concluida)).toContain("1 lead foi reativado");
+
+    const rpc = vi.fn().mockResolvedValue({ data: { ok: true, acao: acaoBruta }, error: null });
+    const resp = await prepararReativacaoLeads({ rpc } as unknown as SupabaseClient, { sessaoId, imovelIds: null });
+    expect(resp.ok).toBe(true);
+    expect(rpc).toHaveBeenCalledWith("preparar_acao_assistente_reativar_leads", {
+      p_sessao_id: sessaoId,
+      p_imovel_ids: null,
+    });
+  });
+
+  it("normaliza e prepara retirar_imovel_da_carteira via RPC fechada", async () => {
+    const sessaoId = "33333333-3333-4333-8333-333333333333";
+    const imovelId = "11111111-1111-4111-8111-111111111111";
+    const acaoBruta = {
+      id: "55555555-5555-4555-8555-555555555555",
+      tipo: "retirar_imovel_da_carteira",
+      estado: "ready_for_confirmation",
+      expiraEm: "2026-12-01T20:00:00Z",
+      entidade: {
+        imovelId,
+        codigo: "LD-152",
+        endereco: "Av. Higienópolis, 500",
+        responsavel: "João",
+      },
+      dados: { motivo: "locado-outra-imobiliaria", observacao: null },
+    };
+    const norm = normalizarAcao(acaoBruta);
+    expect(norm?.tipo).toBe("retirar_imovel_da_carteira");
+    expect(norm?.requerConfirmacao).toBe(true);
+
+    const concluida = normalizarAcao({
+      ...acaoBruta,
+      estado: "succeeded",
+      resultado: { imovelId, retiradoEm: "2026-12-01", motivo: "locado-outra-imobiliaria" },
+    });
+    expect(concluida && textoResultadoConfirmacao(concluida)).toContain("Imóvel retirado da carteira");
+
+    const rpc = vi.fn().mockResolvedValue({ data: { ok: true, acao: acaoBruta }, error: null });
+    const resp = await prepararRetiradaImovel({ rpc } as unknown as SupabaseClient, {
+      sessaoId,
+      imovelId,
+      motivo: "locado-outra-imobiliaria",
+      observacao: null,
+    });
+    expect(resp.ok).toBe(true);
+    expect(rpc).toHaveBeenCalledWith("preparar_acao_assistente_retirar_imovel", {
+      p_sessao_id: sessaoId,
+      p_imovel_id: imovelId,
+      p_motivo: "locado-outra-imobiliaria",
+      p_observacao: null,
+    });
+  });
+
+  it("consultar_mercado_comparaveis calcula mediana, mínimo e máximo sob user_id", async () => {
+    const linhas = [
+      { titulo: "Ap 1", tipo: "Apartamento", bairro: "Centro", cidade: "Londrina", quartos: 2, area_m2: 65, valor_anunciado: 1800, valor_condominio: 350, portal: "olx", ultimo_visto_em: "2026-12-01T10:00:00Z" },
+      { titulo: "Ap 2", tipo: "Apartamento", bairro: "Centro", cidade: "Londrina", quartos: 2, area_m2: 70, valor_anunciado: 2200, valor_condominio: 400, portal: "olx", ultimo_visto_em: "2026-12-01T09:00:00Z" },
+      { titulo: "Ap 3", tipo: "Apartamento", bairro: "Centro", cidade: "Londrina", quartos: 2, area_m2: 75, valor_anunciado: 2600, valor_condominio: 450, portal: "olx", ultimo_visto_em: "2026-12-01T08:00:00Z" },
+    ];
+    const eq = vi.fn();
+    const ilike = vi.fn();
+    const chain = {
+      select: vi.fn().mockReturnThis(),
+      eq: (...args: unknown[]) => { eq(...args); return chain; },
+      ilike: (...args: unknown[]) => { ilike(...args); return chain; },
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      then: (resolve: (v: { data: typeof linhas; error: null }) => void) => resolve({ data: linhas, error: null }),
+    };
+    const supabase = { from: vi.fn().mockReturnValue(chain) } as unknown as SupabaseClient;
+
+    const res = await executarFerramenta(
+      "consultar_mercado_comparaveis",
+      { bairro: "Centro", cidade: "Londrina", tipo: "Apartamento", quartos: 2, limite: 5 },
+      supabase,
+      "user-1",
+      { rota: "/assistente", pagina: "Assistente" },
+      "Qual a mediana de aluguel no Centro?",
+      [],
+    );
+
+    expect(eq).toHaveBeenCalledWith("user_id", "user-1");
+    expect(eq).toHaveBeenCalledWith("quartos", 2);
+    expect(res.dados).toMatchObject({
+      totalEncontrado: 3,
+      medianaValorAnunciado: 2200,
+      minimoValorAnunciado: 1800,
+      maximoValorAnunciado: 2600,
+    });
+    expect(res.bloco?.tipo).toBe("metricas");
+  });
+
+  it("fazer_avaliacao_rapida roda o motor oficial com comparáveis internos e externos e compara pretensão", async () => {
+    expect(CATALOGO_CAPACIDADES_ASSISTENTE.some((c) => c.id === "fazer_avaliacao_rapida")).toBe(true);
+
+    const imoveisDb = [
+      {
+        id: "imv-1",
+        codigo: "LD-101",
+        endereco: "Rua Paranaguá, 100",
+        bairro: "Centro",
+        cidade: "Londrina",
+        estado: "PR",
+        tipo: "Apartamento",
+        area_util_m2: 68,
+        quartos: 2,
+        banheiros: 1,
+        vagas: 1,
+        valor_aluguel: 2200,
+        status: "Locado",
+        locado_em: "2026-11-15",
+      },
+      {
+        id: "imv-2",
+        codigo: "LD-102",
+        endereco: "Rua Paranaguá, 220",
+        bairro: "Centro",
+        cidade: "Londrina",
+        estado: "PR",
+        tipo: "Apartamento",
+        area_util_m2: 72,
+        quartos: 2,
+        banheiros: 2,
+        vagas: 1,
+        valor_aluguel: 2400,
+        status: "Publicado",
+        data_angariacao: "2026-11-20",
+      },
+    ];
+    const comparaveisDb = [
+      {
+        id: "cmp-1",
+        portal: "olx",
+        id_externo: "ext-1",
+        url: "https://olx.com.br/1",
+        titulo: "Apto Centro 70m2",
+        tipo: "Apartamento",
+        endereco: "Rua Sergipe, 300",
+        bairro: "Centro",
+        cidade: "Londrina",
+        estado: "PR",
+        area_m2: 70,
+        area_privativa_m2: 70,
+        area_total_m2: null,
+        quartos: 2,
+        banheiros: 1,
+        vagas: 1,
+        valor_anunciado: 2300,
+        publicado_em: "2026-11-25T10:00:00Z",
+        ultimo_visto_em: "2026-11-30T10:00:00Z",
+        status_anuncio: "ativo",
+      },
+    ];
+
+    const criarChain = (rows: unknown) => {
+      const chain = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        or: vi.fn().mockReturnThis(),
+        gte: vi.fn().mockReturnThis(),
+        lte: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: rows, error: null }),
+        then: (resolve: (v: { data: unknown; error: null }) => void) => resolve({ data: rows, error: null }),
+      };
+      return chain;
+    };
+
+    const supabase = {
+      from: vi.fn((tabela: string) => {
+        if (tabela === "imoveis") return criarChain(imoveisDb);
+        if (tabela === "comparaveis_mercado") return criarChain(comparaveisDb);
+        if (tabela === "user_config") return criarChain({ cidade_padrao: "Londrina", uf_padrao: "PR" });
+        return criarChain([]);
+      }),
+    } as unknown as SupabaseClient;
+
+    const res = await executarFerramenta(
+      "fazer_avaliacao_rapida",
+      {
+        codigo_imovel: null,
+        finalidade: "locacao",
+        tipo: "Apartamento",
+        endereco: "Rua Paranaguá, 150",
+        bairro: "Centro",
+        cidade: null,
+        estado: null,
+        area_m2: 70,
+        area_total_m2: null,
+        quartos: 2,
+        banheiros: 1,
+        vagas: 1,
+        conservacao: "Bom",
+        diferenciais: null,
+        valor_proprietario: 2800,
+      },
+      supabase,
+      "user-1",
+      { rota: "/assistente", pagina: "Assistente" },
+      "Avalia um apartamento de 70m2 no Centro",
+      [],
+    );
+
+    const dados = res.dados as Record<string, unknown>;
+    expect(dados.situacao).toBe("calculada");
+    expect(typeof dados.valorRecomendado).toBe("number");
+    expect(Number(dados.valorRecomendado)).toBeGreaterThanOrEqual(2000);
+    expect(Number(dados.valorRecomendado)).toBeLessThanOrEqual(2600);
+    expect(dados.comparacaoPretensao).toMatchObject({ direcao: "acima" });
+    expect(res.bloco?.tipo).toBe("metricas");
+  });
+
+  it("fazer_avaliacao_rapida não inventa preço quando faltam dados ou comparáveis", async () => {
+    const criarChain = (rows: unknown) => ({
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
+      gte: vi.fn().mockReturnThis(),
+      lte: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: rows, error: null }),
+      then: (resolve: (v: { data: unknown; error: null }) => void) => resolve({ data: rows, error: null }),
+    });
+    const supabase = {
+      from: vi.fn((tabela: string) => (tabela === "user_config" ? criarChain(null) : criarChain([]))),
+    } as unknown as SupabaseClient;
+
+    const resSemDados = await executarFerramenta(
+      "fazer_avaliacao_rapida",
+      {
+        codigo_imovel: null,
+        finalidade: "locacao",
+        tipo: "Apartamento",
+        endereco: null,
+        bairro: "Centro",
+        cidade: "Londrina",
+        estado: "PR",
+        area_m2: null,
+        area_total_m2: null,
+        quartos: 2,
+        banheiros: null,
+        vagas: 1,
+        conservacao: "Bom",
+        diferenciais: null,
+        valor_proprietario: null,
+      },
+      supabase,
+      "user-1",
+      { rota: "/assistente", pagina: "Assistente" },
+      "Avalia um apto no Centro",
+      [],
+    );
+    expect(resSemDados.dados).toMatchObject({
+      dadosInsuficientes: true,
+      camposFaltando: ["área útil em m²"],
+    });
+
+    const resSemComparaveis = await executarFerramenta(
+      "fazer_avaliacao_rapida",
+      {
+        codigo_imovel: null,
+        finalidade: "locacao",
+        tipo: "Apartamento",
+        endereco: "Rua X, 10",
+        bairro: "Centro",
+        cidade: "Londrina",
+        estado: "PR",
+        area_m2: 70,
+        area_total_m2: null,
+        quartos: 2,
+        banheiros: 1,
+        vagas: 1,
+        conservacao: "Bom",
+        diferenciais: null,
+        valor_proprietario: null,
+      },
+      supabase,
+      "user-1",
+      { rota: "/assistente", pagina: "Assistente" },
+      "Avalia um apto de 70m2 no Centro",
+      [],
+    );
+    expect(resSemComparaveis.dados).toMatchObject({
+      situacao: "insuficiente",
+      valorRecomendado: null,
+    });
+  });
+});

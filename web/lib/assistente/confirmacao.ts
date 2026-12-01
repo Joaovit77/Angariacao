@@ -84,6 +84,20 @@ export function textoResultadoConfirmacao(acao: AcaoAssistente): string {
         ? `${sucesso}\n\n${ignorados === 1 ? "1 imóvel não foi arquivado porque deixou" : `${ignorados} imóveis não foram arquivados porque deixaram`} de ser elegível desde a preparação.`
         : sucesso;
     }
+    if (acao.tipo === "reativar_leads_em_lote") {
+      const reativados = acao.resultado?.totalReativados || 0;
+      const ignorados = acao.resultado?.totalIgnorados || 0;
+      if (reativados === 0) {
+        return `Nenhum lead foi reativado. ${ignorados === 1 ? "1 imóvel deixou" : `${ignorados} imóveis deixaram`} de estar arquivado desde a preparação.`;
+      }
+      const sucesso = `Pronto. ${reativados === 1 ? "1 lead foi reativado" : `${reativados} leads foram reativados`} no Pipeline ativo.`;
+      return ignorados > 0
+        ? `${sucesso}\n\n${ignorados === 1 ? "1 imóvel não foi reativado porque já não estava arquivado." : `${ignorados} imóveis não foram reativados porque já não estavam arquivados.`}`
+        : sucesso;
+    }
+    if (acao.tipo === "retirar_imovel_da_carteira") {
+      return `✓ Imóvel retirado da carteira\n\n${acao.entidade.codigo}\nMovido para a aba Retirados e compromissos pendentes encerrados.`;
+    }
     if (acao.tipo === "agendar_visita") return `✓ Visita agendada\n\n${acao.entidade.codigo}\n${acao.dados.data} às ${acao.dados.hora}`;
     if (acao.tipo === "registrar_tentativa") return `✓ Tentativa registrada\n\n${acao.entidade.codigo}\n${acao.dados.canal} · ${acao.dados.resultado}`;
     if (acao.tipo === "criar_followup") return `✓ Follow-up criado\n\n${acao.entidade.codigo}\n${acao.dados.data}${acao.dados.hora ? ` às ${acao.dados.hora}` : ""}`;

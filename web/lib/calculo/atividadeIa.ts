@@ -215,6 +215,18 @@ const APRESENTACOES: Record<string, ApresentacaoAtividade> = {
     interpretacao: "Preparar ou executar o arquivamento conforme a confirmação do usuário.",
     icone: "imoveis",
   },
+  reativar_leads_em_lote: {
+    titulo: "Reativação de leads arquivados",
+    pedido: "Foi solicitada a reativação de leads arquivados.",
+    interpretacao: "Preparar ou executar a reativação conforme a confirmação do usuário.",
+    icone: "imoveis",
+  },
+  retirar_imovel_da_carteira: {
+    titulo: "Retirada de imóvel da carteira",
+    pedido: "Foi solicitada a retirada de um imóvel captado da carteira.",
+    interpretacao: "Preparar ou executar a retirada conforme a confirmação do usuário.",
+    icone: "imoveis",
+  },
   registrar_tentativa: {
     titulo: "Tentativa de contato",
     pedido: "Foi solicitado o registro de uma tentativa de contato.",
@@ -361,6 +373,18 @@ const TITULOS_ACOES: Record<string, TitulosAcao> = {
     executada: "Leads arquivados pelo Assistente",
     cancelada: "Arquivamento de leads cancelado",
     bloqueada: "Arquivamento de leads não executado",
+  },
+  reativar_leads_em_lote: {
+    preparada: "Reativação de leads preparada",
+    executada: "Leads reativados pelo Assistente",
+    cancelada: "Reativação de leads cancelada",
+    bloqueada: "Reativação de leads não executada",
+  },
+  retirar_imovel_da_carteira: {
+    preparada: "Retirada da carteira preparada",
+    executada: "Imóvel retirado da carteira pelo Assistente",
+    cancelada: "Retirada da carteira cancelada",
+    bloqueada: "Retirada da carteira não executada",
   },
   registrar_tentativa: {
     preparada: "Tentativa de contato preparada",

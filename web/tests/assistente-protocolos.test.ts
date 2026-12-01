@@ -180,6 +180,8 @@ describe("protocolos comerciais no Assistente", () => {
       "preparar_rascunho_resposta",
       "preparar_alteracao_status_sem_resposta",
       "preparar_arquivamento_leads",
+      "preparar_reativacao_leads",
+      "preparar_retirada_imovel",
       "registrar_tentativa_contato",
       "criar_followup",
       "reagendar_followup",
