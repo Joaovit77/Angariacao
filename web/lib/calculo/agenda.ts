@@ -97,6 +97,22 @@ export interface VencimentoInfo {
     único sinal usado: um lembrete concluído ou criado à mão continua sem rótulo. */
 export const MOTIVO_AGENDA_DISPONIBILIDADE_CONFIRMADA = "disponibilidade-confirmada";
 
+export const MOTIVO_AGENDA_IMOVEL_RETIRADO = "imovel_retirado";
+export const MOTIVO_AGENDA_IMOVEL_ARQUIVADO = "imovel_arquivado";
+export const MOTIVO_AGENDA_IMOVEL_PERDIDO = "imovel_perdido";
+export const MOTIVO_AGENDA_IMOVEL_CANCELADO = "imovel_cancelado";
+export const MOTIVO_AGENDA_IMOVEL_LOCADO = "imovel_locado";
+
+export const TIPOS_AGENDA_ENCERRADOS_EM_LOCADO: readonly string[] = ["Follow-up", "Visita"];
+
+export const ROTULO_MOTIVO_ENCERRAMENTO_IMOVEL: Record<string, string> = {
+  [MOTIVO_AGENDA_IMOVEL_RETIRADO]: "Encerrado automaticamente — imóvel retirado da carteira",
+  [MOTIVO_AGENDA_IMOVEL_ARQUIVADO]: "Encerrado automaticamente — lead arquivado",
+  [MOTIVO_AGENDA_IMOVEL_PERDIDO]: "Encerrado automaticamente — imóvel marcado como Perdido",
+  [MOTIVO_AGENDA_IMOVEL_CANCELADO]: "Encerrado automaticamente — imóvel cancelado",
+  [MOTIVO_AGENDA_IMOVEL_LOCADO]: "Encerrado automaticamente — imóvel locado",
+};
+
 /** Rótulo operacional de um lembrete de verificação tocado pela automação;
     `null` para qualquer outro compromisso. */
 export function rotuloAutomacaoLembrete(a: AgendaItem): string | null {
@@ -109,6 +125,70 @@ export function rotuloAutomacaoLembrete(a: AgendaItem): string | null {
   return a.motivoCodigo === MOTIVO_AGENDA_DISPONIBILIDADE_CONFIRMADA
     ? "Próxima verificação programada automaticamente"
     : null;
+}
+
+/** Rótulo operacional de qualquer compromisso tocado pela automação — cobre
+    tanto lembretes de disponibilidade quanto compromissos encerrados quando o
+    imóvel saiu da carteira. */
+export function rotuloAutomacaoAgenda(a: AgendaItem): string | null {
+  const deLembrete = rotuloAutomacaoLembrete(a);
+  if (deLembrete) return deLembrete;
+  if (a.done && a.motivoConclusao && ROTULO_MOTIVO_ENCERRAMENTO_IMOVEL[a.motivoConclusao]) {
+    return ROTULO_MOTIVO_ENCERRAMENTO_IMOVEL[a.motivoConclusao];
+  }
+  return null;
+}
+
+/** Motivo de encerramento automático para um imóvel que saiu da fila ativa;
+    espelha `private.motivo_encerramento_agenda_imovel` no banco. */
+export function motivoEncerramentoAgendaDoImovel(
+  imovel: Pick<Imovel, "status" | "retirado" | "arquivado">,
+): string | null {
+  if (imovel.retirado === true) return MOTIVO_AGENDA_IMOVEL_RETIRADO;
+  if (imovel.arquivado === true) return MOTIVO_AGENDA_IMOVEL_ARQUIVADO;
+  if (imovel.status === "Perdido") return MOTIVO_AGENDA_IMOVEL_PERDIDO;
+  if (imovel.status === "Cancelado") return MOTIVO_AGENDA_IMOVEL_CANCELADO;
+  if (imovel.status === "Locado") return MOTIVO_AGENDA_IMOVEL_LOCADO;
+  return null;
+}
+
+/** O compromisso pendente deve ser concluído automaticamente para este motivo? */
+export function agendaDeveSerEncerradaPorMotivo(
+  item: Pick<AgendaItem, "done" | "isVerificacaoDisponibilidade" | "type">,
+  motivo: string,
+): boolean {
+  if (item.done) return false;
+  if (motivo === MOTIVO_AGENDA_IMOVEL_LOCADO) {
+    return !item.isVerificacaoDisponibilidade && TIPOS_AGENDA_ENCERRADOS_EM_LOCADO.includes(item.type);
+  }
+  if (motivo === MOTIVO_AGENDA_IMOVEL_ARQUIVADO) {
+    return true;
+  }
+  return !item.isVerificacaoDisponibilidade;
+}
+
+/** Espelha localmente o encerramento automático feito pelo trigger do banco
+    para atualizar a Agenda e o badge imediatamente sem depender de refresh. */
+export function aplicarEncerramentoAgendaLocal(
+  agenda: AgendaItem[],
+  imovelIds: readonly string[],
+  motivo: string,
+): AgendaItem[] {
+  if (imovelIds.length === 0) return agenda;
+  const alvos = new Set(imovelIds);
+  let mudou = false;
+  const proxima = agenda.map((item) => {
+    if (!item.imovelId || !alvos.has(item.imovelId)) return item;
+    if (!agendaDeveSerEncerradaPorMotivo(item, motivo)) return item;
+    mudou = true;
+    return {
+      ...item,
+      done: true,
+      origemConclusao: "automacao" as const,
+      motivoConclusao: motivo,
+    };
+  });
+  return mudou ? proxima : agenda;
 }
 
 export function agendaVencimentoInfo(a: AgendaItem): VencimentoInfo | null {

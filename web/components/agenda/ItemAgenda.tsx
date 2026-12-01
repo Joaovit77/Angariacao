@@ -12,7 +12,7 @@
    simples "done": abre o modal que registra o contato e encadeia o
    próximo lembrete; os demais alternam done direto.
    ================================================================ */
-import { agendaTypeIcon, agendaVencimentoInfo, isAgendaAngariacaoVencida, rotuloAutomacaoLembrete } from "@/lib/calculo/agenda";
+import { agendaTypeIcon, agendaVencimentoInfo, isAgendaAngariacaoVencida, rotuloAutomacaoAgenda } from "@/lib/calculo/agenda";
 import { textoBaseDisponibilidade, textoFollowUp } from "@/lib/calculo/followup";
 import { enderecoComUnidade } from "@/lib/calculo/whatsapp";
 import { todayISO } from "@/lib/datas";
@@ -40,7 +40,7 @@ export default function ItemAgenda({
   const canSendWhatsapp = imovel && isAgendaAngariacaoVencida(a);
   // Lembrete concluído ou reposicionado pela transição de disponibilidade:
   // o corretor precisa saber que não foi ele quem mexeu.
-  const rotuloAutomacao = rotuloAutomacaoLembrete(a);
+  const rotuloAutomacao = rotuloAutomacaoAgenda(a);
 
   // Concluir uma verificação de disponibilidade não é um simples "done":
   // abre o modal que registra o contato e encadeia o próximo lembrete.

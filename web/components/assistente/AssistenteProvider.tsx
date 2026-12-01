@@ -21,6 +21,7 @@ import { respostaSobreCapacidades } from "@/lib/assistente/capacidades";
 import { compactarBlocosParaHistorico } from "@/lib/assistente/historico";
 import type { AcaoAssistente, ContextoAssistente, ItemHistoricoAssistente, MensagemAssistente } from "@/lib/assistente/tipos";
 import { rascunharResposta } from "@/lib/ia";
+import { aplicarEncerramentoAgendaLocal, MOTIVO_AGENDA_IMOVEL_ARQUIVADO } from "@/lib/calculo/agenda";
 import { useAppStore } from "@/lib/store";
 import { useUiModal } from "@/lib/uiModal";
 
@@ -60,7 +61,7 @@ function sincronizarAgendaDaAcao(acao: AcaoAssistente | undefined): void {
     if (acao.estado !== "succeeded" || !acao.resultado?.arquivados.length) return;
     const arquivadosIds = new Set(acao.resultado.arquivados.map((item) => item.id));
     const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-    const { imoveis, setImoveis } = useAppStore.getState();
+    const { imoveis, setImoveis, agenda, setAgenda } = useAppStore.getState();
     setImoveis(
       imoveis.map((item) =>
         arquivadosIds.has(item.id)
@@ -68,6 +69,12 @@ function sincronizarAgendaDaAcao(acao: AcaoAssistente | undefined): void {
           : item,
       ),
     );
+    const novaAgenda = aplicarEncerramentoAgendaLocal(
+      agenda,
+      [...arquivadosIds],
+      MOTIVO_AGENDA_IMOVEL_ARQUIVADO,
+    );
+    if (novaAgenda !== agenda) setAgenda(novaAgenda);
     return;
   }
   if (acao.tipo === "alterar_status_sem_resposta_em_lote" || acao.tipo === "registrar_tentativa") return;

@@ -30,6 +30,12 @@ import {
   todayISO,
 } from "./datas";
 import { ehTentativaDuplicada } from "./calculo/abordagens";
+import {
+  aplicarEncerramentoAgendaLocal,
+  MOTIVO_AGENDA_IMOVEL_ARQUIVADO,
+  MOTIVO_AGENDA_IMOVEL_RETIRADO,
+  motivoEncerramentoAgendaDoImovel,
+} from "./calculo/agenda";
 import { celebracaoAoSalvar } from "./calculo/celebracao";
 import {
   type EspecificacaoUnidade,
@@ -321,6 +327,13 @@ export async function salvarImovel(
     novaAgenda = [...novaAgenda, novoLembrete];
   }
   novaAgenda = await aplicarPlanoVerificacao(supabase, planoVerificacao, novaAgenda, userId);
+  if (existing) {
+    const motivoAntes = motivoEncerramentoAgendaDoImovel(existing);
+    const motivoDepois = motivoEncerramentoAgendaDoImovel(data);
+    if (motivoDepois && motivoDepois !== motivoAntes) {
+      novaAgenda = aplicarEncerramentoAgendaLocal(novaAgenda, [data.id], motivoDepois);
+    }
+  }
   if (novaAgenda !== agenda) useAppStore.getState().setAgenda(novaAgenda);
 
   // O store recebe o imóvel como o banco ficou, e não só o que o chamador
@@ -979,7 +992,7 @@ export async function definirRetiradoDaCarteira(
     return false;
   }
 
-  const { imoveis, setImoveis } = useAppStore.getState();
+  const { imoveis, setImoveis, agenda, setAgenda } = useAppStore.getState();
   setImoveis(
     imoveis.map((i) =>
       i.id === imovelId
@@ -994,6 +1007,10 @@ export async function definirRetiradoDaCarteira(
         : i,
     ),
   );
+  if (retirado) {
+    const novaAgenda = aplicarEncerramentoAgendaLocal(agenda, [imovelId], MOTIVO_AGENDA_IMOVEL_RETIRADO);
+    if (novaAgenda !== agenda) setAgenda(novaAgenda);
+  }
   toast(retirado ? "Imóvel retirado da carteira. Ele está na aba Retirados." : "Imóvel reativado no Pipeline.");
   await recarregarEstado();
 
@@ -1104,12 +1121,18 @@ export async function arquivarLeadsEmLote(
     return { ok: false, arquivados: 0 };
   }
 
-  const { imoveis, setImoveis } = useAppStore.getState();
+  const { imoveis, setImoveis, agenda, setAgenda } = useAppStore.getState();
   setImoveis(
     imoveis.map((i) =>
       gravadosIds.has(i.id) ? { ...i, arquivado: true, arquivadoEm: hoje } : i,
     ),
   );
+  const novaAgenda = aplicarEncerramentoAgendaLocal(
+    agenda,
+    [...gravadosIds],
+    MOTIVO_AGENDA_IMOVEL_ARQUIVADO,
+  );
+  if (novaAgenda !== agenda) setAgenda(novaAgenda);
   toast(
     gravadosIds.size === 1
       ? "1 lead arquivado. Ele está na aba Arquivados."
