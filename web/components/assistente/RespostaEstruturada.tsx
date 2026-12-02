@@ -118,11 +118,14 @@ function urlExternaSegura(url: string): string | null {
 function CardAnuncioRadarAssistente({ item }: { item: ItemAnuncioRadarAssistente }) {
   const router = useRouter();
   const href = urlExternaSegura(item.url);
+  const dataCurta = item.encontradoEm
+    ? `${item.encontradoEm.slice(8, 10)}/${item.encontradoEm.slice(5, 7)}`
+    : null;
   const detalhes = [
-    item.preco != null ? `R$ ${Math.round(item.preco).toLocaleString("pt-BR")}` : null,
     item.quartos != null ? `${item.quartos} qto${item.quartos === 1 ? "" : "s"}` : null,
     item.areaM2 != null ? `${Math.round(item.areaM2)} m²` : null,
     item.bairro,
+    dataCurta ? `Radar ${dataCurta}` : null,
   ].filter(Boolean).join(" · ");
 
   return (

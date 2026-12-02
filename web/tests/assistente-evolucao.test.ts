@@ -568,6 +568,7 @@ describe("Evolução do Assistente: reativar arquivados, retirar imóvel e compa
       const chain = {
         select: vi.fn().mockReturnThis(),
         eq: (col: string, val: unknown) => { eqCalls.push([col, val]); return chain; },
+        gte: vi.fn().mockReturnThis(),
         order: vi.fn().mockReturnThis(),
         limit: vi.fn().mockReturnThis(),
         then: (resolve: (v: { data: unknown; error: null }) => void) => resolve({ data: rows, error: null }),
@@ -587,6 +588,7 @@ describe("Evolução do Assistente: reativar arquivados, retirar imóvel e compa
         portal: null,
         somente_nao_vistos: null,
         excluir_ja_no_pipeline: true,
+        dias_recentes: 14,
         limite: 10,
       },
       supabase,

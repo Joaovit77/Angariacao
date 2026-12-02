@@ -228,10 +228,10 @@ afterEach(() => {
    ================================================================ */
 
 /** sha256 do JSON de cada corpo enviado, atualizado com as capacidades de reativação, retirada, comparáveis, avaliação rápida, imóveis encalhados e radar. */
-const CORPO_SIMPLES = "147909bbce351b5e9d5463ff324ada8823a6460a97962880cb22ae1fd7aaffad";
+const CORPO_SIMPLES = "72e015abd7e7a47d9547b8d7c85ea5fb26cc634aaf782d1a7a9fc0da5eddf87b";
 const CORPOS_COM_FERRAMENTA = [
-  "147909bbce351b5e9d5463ff324ada8823a6460a97962880cb22ae1fd7aaffad",
-  "3188ba2231ada42740920f1b48ff3378cda395ca904027079ede63dd0dd55a2d",
+  "72e015abd7e7a47d9547b8d7c85ea5fb26cc634aaf782d1a7a9fc0da5eddf87b",
+  "a4a7efb79177add061cf3159bfb85d6e7fa7cf2bb05cf3951ca8b4d6d39c410a",
 ];
 /** O detalhe do evento final (sem execucao_id e sem duracaoContextoMs, que mede
     tempo real) e a mensagem devolvida (sem id), na base. */

@@ -341,9 +341,10 @@ export const DEFINICOES_FERRAMENTAS = [
         },
         somente_nao_vistos: { type: ["boolean", "null"], description: "Se true, retorna apenas anuncios ainda nao vistos no Radar." },
         excluir_ja_no_pipeline: { type: ["boolean", "null"], description: "Se false, inclui anuncios ja cadastrados no Pipeline. Padrao true." },
+        dias_recentes: { type: ["integer", "null"], description: "Janela maxima em dias desde encontrado_em para evitar anuncios antigos/indisponiveis (padrao 14, max 90)." },
         limite: { type: ["integer", "null"], description: "Quantidade maxima de anuncios retornados (padrao 10, max 20)." },
       },
-      required: ["modo", "bairro", "portal", "somente_nao_vistos", "excluir_ja_no_pipeline", "limite"],
+      required: ["modo", "bairro", "portal", "somente_nao_vistos", "excluir_ja_no_pipeline", "dias_recentes", "limite"],
       additionalProperties: false,
     },
   },
@@ -1397,6 +1398,12 @@ export async function executarFerramenta(
     const portalFiltro = texto(args.portal);
     const somenteNaoVistos = args.somente_nao_vistos === true;
     const excluirPipeline = args.excluir_ja_no_pipeline !== false;
+    const diasRecentes =
+      typeof args.dias_recentes === "number" && Number.isInteger(args.dias_recentes) && args.dias_recentes >= 1
+        ? Math.min(90, args.dias_recentes)
+        : 14;
+    const dataCorteDia = addDaysISO(todayISO(), -diasRecentes);
+    const dataCorteIso = dataCorteDia ? inicioDoDiaOperacionalISO(dataCorteDia) : null;
     const lim = limite(args.limite);
 
     let consulta = supabase
@@ -1405,6 +1412,7 @@ export async function executarFerramenta(
       .eq("user_id", userId)
       .order("encontrado_em", { ascending: false })
       .limit(500);
+    if (dataCorteIso) consulta = consulta.gte("encontrado_em", dataCorteIso);
     if (portalFiltro) consulta = consulta.eq("portal", portalFiltro);
     if (somenteNaoVistos) consulta = consulta.eq("visto", false);
 
@@ -1503,19 +1511,40 @@ export async function executarFerramenta(
 
     const totalOlxProprietario = candidatos.filter((c) => c.item.diretoProprietario).length;
     const totalEnderecoCompleto = candidatos.filter((c) => c.item.enderecoCompleto).length;
-    const itens: ItemAnuncioRadarAssistente[] = candidatos.slice(0, lim).map((c) => c.item);
+
+    let selecionados: ItemAnuncioRadarAssistente[];
+    if (modo === "ambos" && totalOlxProprietario > 0 && totalEnderecoCompleto > 0) {
+      const cotaProp = Math.ceil(lim / 2);
+      const cotaEnd = lim - cotaProp;
+      const grupoProp = candidatos.filter((c) => c.item.diretoProprietario).map((c) => c.item);
+      const grupoEnd = candidatos.filter((c) => c.item.enderecoCompleto && !c.item.diretoProprietario).map((c) => c.item);
+      const escolhidos = [...grupoProp.slice(0, cotaProp), ...grupoEnd.slice(0, cotaEnd)];
+      const idsEscolhidos = new Set(escolhidos.map((i) => i.id));
+      for (const c of candidatos) {
+        if (escolhidos.length >= lim) break;
+        if (!idsEscolhidos.has(c.item.id)) {
+          escolhidos.push(c.item);
+          idsEscolhidos.add(c.item.id);
+        }
+      }
+      selecionados = escolhidos;
+    } else {
+      selecionados = candidatos.slice(0, lim).map((c) => c.item);
+    }
+    const itens = selecionados;
 
     const tituloBloco =
       modo === "olx_proprietario"
         ? `Radar · OLX direto com proprietário (${candidatos.length})`
         : modo === "endereco_completo"
           ? `Radar · Endereço completo (${candidatos.length})`
-          : `Oportunidades do Radar (${candidatos.length})`;
+          : `Oportunidades do Radar · últimos ${diasRecentes} dias (${candidatos.length})`;
 
     return {
       dados: {
         modo,
-        filtros: { bairro: bairroFiltro, portal: portalFiltro, somenteNaoVistos, excluirPipeline },
+        diasRecentes,
+        filtros: { bairro: bairroFiltro, portal: portalFiltro, somenteNaoVistos, excluirPipeline, diasRecentes },
         totalEncontrado: candidatos.length,
         totalOlxProprietario,
         totalEnderecoCompleto,
