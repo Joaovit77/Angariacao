@@ -336,6 +336,7 @@ export interface ItemAnuncioRadarAssistente {
   quartos: number | null;
   areaM2: number | null;
   url: string;
+  imagem?: string | null;
   diretoProprietario: boolean;
   enderecoCompleto: boolean;
   visto: boolean;

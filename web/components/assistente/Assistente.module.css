@@ -397,6 +397,38 @@ button.item:hover { border-color: var(--good); }
   flex-direction: column;
   gap: 5px;
 }
+.radarItemComFoto {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 12px;
+}
+.radarFotoLink {
+  flex: 0 0 104px;
+  width: 104px;
+  min-height: 92px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-elev-2);
+  display: block;
+}
+.radarFoto {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.radarCorpo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+@media (max-width: 520px) {
+  .radarItemComFoto { flex-direction: column; }
+  .radarFotoLink { width: 100%; flex: 0 0 auto; height: 148px; }
+}
 .radarItemTopo { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .radarSelos { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .radarPortal,

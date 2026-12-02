@@ -1499,6 +1499,7 @@ export async function executarFerramenta(
           quartos: quartosNum,
           areaM2: areaNum,
           url,
+          imagem: typeof dados.imagem === "string" && dados.imagem.trim() ? dados.imagem.trim() : null,
           diretoProprietario,
           enderecoCompleto,
           visto: Boolean(row.visto),

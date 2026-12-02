@@ -117,7 +117,12 @@ function urlExternaSegura(url: string): string | null {
 
 function CardAnuncioRadarAssistente({ item }: { item: ItemAnuncioRadarAssistente }) {
   const router = useRouter();
+  const [fotoFalhou, setFotoFalhou] = useState(false);
   const href = urlExternaSegura(item.url);
+  const urlImagemSegura = item.imagem ? urlExternaSegura(item.imagem) : null;
+  const srcFoto = urlImagemSegura && !fotoFalhou
+    ? `/api/central-angariacao/imagem?url=${encodeURIComponent(urlImagemSegura)}`
+    : null;
   const dataCurta = item.encontradoEm
     ? `${item.encontradoEm.slice(8, 10)}/${item.encontradoEm.slice(5, 7)}`
     : null;
@@ -129,43 +134,65 @@ function CardAnuncioRadarAssistente({ item }: { item: ItemAnuncioRadarAssistente
   ].filter(Boolean).join(" · ");
 
   return (
-    <div className={styles.radarItem}>
-      <div className={styles.radarItemTopo}>
-        <div className={styles.radarSelos}>
-          <span className={styles.radarPortal}>{item.portalRotulo}</span>
-          {item.diretoProprietario && <span className={styles.radarSeloProp}>Direto c/ proprietário</span>}
-          {item.enderecoCompleto && <span className={styles.radarSeloEnd}>Endereço completo</span>}
-          {!item.visto && <span className={styles.radarSeloNovo}>Novo</span>}
-        </div>
-        {item.preco != null && (
-          <strong className={styles.radarPreco}>
-            R$ {Math.round(item.preco).toLocaleString("pt-BR")}
-          </strong>
-        )}
-      </div>
-      <strong className={styles.radarTitulo}>{item.endereco || item.titulo}</strong>
-      {item.endereco && item.titulo && item.titulo !== item.endereco && (
-        <small className={styles.radarSub}>{item.titulo}</small>
-      )}
-      {detalhes && <small className={styles.radarSub}>{detalhes}</small>}
-      <div className={styles.radarAcoes}>
-        {href && (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.radarLinkPrimario}
-          >
-            Abrir anúncio ↗
-          </a>
-        )}
-        <button
-          type="button"
-          className={styles.radarBtnSecundario}
-          onClick={() => router.push(`/avaliacao?radarAnuncio=${encodeURIComponent(item.id)}`)}
+    <div className={srcFoto ? `${styles.radarItem} ${styles.radarItemComFoto}` : styles.radarItem}>
+      {srcFoto && (
+        <a
+          href={href || undefined}
+          target={href ? "_blank" : undefined}
+          rel={href ? "noopener noreferrer" : undefined}
+          className={styles.radarFotoLink}
+          tabIndex={-1}
+          aria-hidden="true"
         >
-          Avaliar
-        </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={srcFoto}
+            alt=""
+            className={styles.radarFoto}
+            loading="lazy"
+            decoding="async"
+            onError={() => setFotoFalhou(true)}
+          />
+        </a>
+      )}
+      <div className={styles.radarCorpo}>
+        <div className={styles.radarItemTopo}>
+          <div className={styles.radarSelos}>
+            <span className={styles.radarPortal}>{item.portalRotulo}</span>
+            {item.diretoProprietario && <span className={styles.radarSeloProp}>Direto c/ proprietário</span>}
+            {item.enderecoCompleto && <span className={styles.radarSeloEnd}>Endereço completo</span>}
+            {!item.visto && <span className={styles.radarSeloNovo}>Novo</span>}
+          </div>
+          {item.preco != null && (
+            <strong className={styles.radarPreco}>
+              R$ {Math.round(item.preco).toLocaleString("pt-BR")}
+            </strong>
+          )}
+        </div>
+        <strong className={styles.radarTitulo}>{item.endereco || item.titulo}</strong>
+        {item.endereco && item.titulo && item.titulo !== item.endereco && (
+          <small className={styles.radarSub}>{item.titulo}</small>
+        )}
+        {detalhes && <small className={styles.radarSub}>{detalhes}</small>}
+        <div className={styles.radarAcoes}>
+          {href && (
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.radarLinkPrimario}
+            >
+              Abrir anúncio ↗
+            </a>
+          )}
+          <button
+            type="button"
+            className={styles.radarBtnSecundario}
+            onClick={() => router.push(`/avaliacao?radarAnuncio=${encodeURIComponent(item.id)}`)}
+          >
+            Avaliar
+          </button>
+        </div>
       </div>
     </div>
   );
