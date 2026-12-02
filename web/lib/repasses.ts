@@ -9,7 +9,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabase } from "./persistencia/supabase";
 
 export type EventoOrigemRepasse = "locacao" | "primeiro_aluguel_pago" | "contrato_assinado" | "manual";
-export type RegraPrimeiroVencimento = "mes_seguinte" | "proximo_vencimento" | "informado_manualmente";
+export type RegraPrimeiroVencimento =
+  | "mes_seguinte"
+  | "proximo_vencimento"
+  | "primeiro_aluguel_cheio"
+  | "informado_manualmente";
 export type TipoPrazoRepasse = "apos_primeiro_vencimento" | "apos_locacao" | "apos_recebimento" | "manual";
 export type TipoContagemRepasse = "corridos" | "uteis";
 export type AjusteDataNaoUtil = "manter" | "proximo_dia_util" | "dia_util_anterior";

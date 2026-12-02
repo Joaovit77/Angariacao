@@ -150,8 +150,14 @@ export default function PoliticaRepasseConfig() {
             <select value={politica.regraPrimeiroVencimento} onChange={(evento) => alterar("regraPrimeiroVencimento", evento.target.value as RegraPrimeiroVencimento)}>
               <option value="mes_seguinte">No mês seguinte à locação</option>
               <option value="proximo_vencimento">No próximo vencimento disponível</option>
+              <option value="primeiro_aluguel_cheio">No 1º aluguel cheio (pula o proporcional)</option>
               <option value="informado_manualmente">Informado durante a locação</option>
             </select>
+            {politica.regraPrimeiroVencimento === "primeiro_aluguel_cheio" && (
+              <small>
+                Pula o vencimento proporcional quando a locação ocorre após o dia de vencimento escolhido (ex.: locado 20/11 com venc. dia 10 → 1º aluguel cheio em 10/01).
+              </small>
+            )}
           </label>
           {politica.regraPrimeiroVencimento !== "informado_manualmente" && (
             <label>Dias de vencimento disponíveis

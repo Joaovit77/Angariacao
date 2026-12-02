@@ -7,6 +7,10 @@ const MIGRACAO = readFileSync(
   new URL("../../supabase/migrations/20260908132609_repasses_configuraveis.sql", import.meta.url),
   "utf8",
 );
+const MIGRACAO_CHEIO = readFileSync(
+  new URL("../../supabase/migrations/20261202120000_repasse_primeiro_aluguel_cheio.sql", import.meta.url),
+  "utf8",
+);
 
 const USUARIO_A = "10000000-0000-4000-8000-000000000001";
 const USUARIO_B = "10000000-0000-4000-8000-000000000002";
@@ -73,6 +77,7 @@ describe.sequential("repasses configuráveis no banco", () => {
       );
     `);
     await db.exec(MIGRACAO);
+    await db.exec(MIGRACAO_CHEIO);
   }, 30_000);
 
   async function inserirPolitica(
@@ -352,5 +357,41 @@ describe.sequential("repasses configuráveis no banco", () => {
       "insert into public.locacoes (user_id, imovel_id, operacao_id, numero_ciclo, data_locacao, primeiro_vencimento, criado_por) values ($1, $2, $3, 1, current_date, current_date, $1)",
       [USUARIO_A, await inserirImovel(), randomUUID()],
     )).rejects.toThrow(/permission denied/i);
+  });
+
+  it("regra primeiro_aluguel_cheio pula o vencimento proporcional e mantém datas quando já fechou 1 mês", async () => {
+    const politica = await inserirPolitica(USUARIO_A, {
+      nome: "Aluguel cheio + 5 corridos",
+      regra: "primeiro_aluguel_cheio",
+      dias: [10, 20],
+      quantidade: 5,
+      contagem: "corridos",
+    });
+
+    const casos = [
+      { data_locacao: "2026-11-20", dia_vencimento: 10, esperadoVenc: "2027-01-10", esperadoRepasse: "2027-01-15" },
+      { data_locacao: "2026-11-25", dia_vencimento: 20, esperadoVenc: "2027-01-20", esperadoRepasse: "2027-01-25" },
+      { data_locacao: "2026-11-10", dia_vencimento: 10, esperadoVenc: "2026-12-10", esperadoRepasse: "2026-12-15" },
+      { data_locacao: "2026-11-05", dia_vencimento: 10, esperadoVenc: "2026-12-10", esperadoRepasse: "2026-12-15" },
+    ];
+
+    const itensEntrada = [];
+    for (const caso of casos) {
+      const imovelId = await inserirImovel();
+      itensEntrada.push({ imovel_id: imovelId, data_locacao: caso.data_locacao, dia_vencimento: caso.dia_vencimento });
+    }
+
+    const res = await comoUsuario<{ resultado: Json }>(
+      USUARIO_A,
+      "select public.prever_repasses_locacao($1, $2::jsonb) as resultado",
+      [politica, JSON.stringify(itensEntrada)],
+    );
+    expect(res.rows[0].resultado.ok).toBe(true);
+    const itens = res.rows[0].resultado.itens as Array<{ primeiro_vencimento: string; data_prevista: string }>;
+    expect(itens).toHaveLength(casos.length);
+    casos.forEach((caso, idx) => {
+      expect(itens[idx].primeiro_vencimento).toBe(caso.esperadoVenc);
+      expect(itens[idx].data_prevista).toBe(caso.esperadoRepasse);
+    });
   });
 });

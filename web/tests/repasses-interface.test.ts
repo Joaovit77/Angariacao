@@ -48,6 +48,7 @@ describe("política e interfaces de repasse", () => {
     const configuracao = fonte("components/configuracoes/PoliticaRepasseConfig.tsx");
     expect(configuracao).toContain("No mês seguinte à locação");
     expect(configuracao).toContain("No próximo vencimento disponível");
+    expect(configuracao).toContain("No 1º aluguel cheio (pula o proporcional)");
     expect(configuracao).toContain("Informado durante a locação");
     expect(configuracao).toContain("Feriados não são ajustados");
     expect(configuracao).toContain("Alterações afetam somente novos repasses");
