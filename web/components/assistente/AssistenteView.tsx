@@ -32,17 +32,24 @@ export default function AssistenteView() {
         </section>
       ) : (
         <>
-          <p className={styles.avisoAcoes}>ⓘ Cada capacidade informa se é consulta, execução direta, confirmação ou automação.</p>
           <div className={styles.paginaLayout}>
             <section className={styles.paginaPainel} aria-label="Conversa com o Assistente">
               <header className={styles.paginaCabecalho}>
-                <span className={styles.paginaMarca} aria-hidden="true">✦</span>
-                <span>
-                  <strong>Assistente</strong>
-                  <small>Consultas + ações controladas</small>
+                <span className={styles.paginaMarca} aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z" />
+                  </svg>
+                </span>
+                <span className={styles.paginaCabecalhoTexto}>
+                  <strong>Assistente Angario</strong>
+                  <small>Consultas da carteira, avaliações rápidas e ações controladas</small>
+                </span>
+                <span className={styles.statusOnline}>
+                  <span className={styles.statusPonto} aria-hidden="true" />
+                  Ativo
                 </span>
               </header>
-              <ConversaAssistente />
+              <ConversaAssistente ocultarAtalhosChat />
             </section>
 
             <div className={styles.paginaLateral}>
