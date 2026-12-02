@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { BlocoAssistente, DadosBlocoAvaliacaoRapida } from "@/lib/assistente/tipos";
+import type {
+  BlocoAssistente,
+  DadosBlocoAvaliacaoRapida,
+  ItemAnuncioRadarAssistente,
+} from "@/lib/assistente/tipos";
 import { blocosComItens } from "@/lib/assistente/historico";
 import { useSessao } from "@/components/SessaoProvider";
 import { registrarAvaliacao } from "@/lib/persistencia/avaliacoes";
@@ -102,6 +106,68 @@ function CardAvaliacaoRapidaAssistente({
   );
 }
 
+function urlExternaSegura(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function CardAnuncioRadarAssistente({ item }: { item: ItemAnuncioRadarAssistente }) {
+  const router = useRouter();
+  const href = urlExternaSegura(item.url);
+  const detalhes = [
+    item.preco != null ? `R$ ${Math.round(item.preco).toLocaleString("pt-BR")}` : null,
+    item.quartos != null ? `${item.quartos} qto${item.quartos === 1 ? "" : "s"}` : null,
+    item.areaM2 != null ? `${Math.round(item.areaM2)} m²` : null,
+    item.bairro,
+  ].filter(Boolean).join(" · ");
+
+  return (
+    <div className={styles.radarItem}>
+      <div className={styles.radarItemTopo}>
+        <div className={styles.radarSelos}>
+          <span className={styles.radarPortal}>{item.portalRotulo}</span>
+          {item.diretoProprietario && <span className={styles.radarSeloProp}>Direto c/ proprietário</span>}
+          {item.enderecoCompleto && <span className={styles.radarSeloEnd}>Endereço completo</span>}
+          {!item.visto && <span className={styles.radarSeloNovo}>Novo</span>}
+        </div>
+        {item.preco != null && (
+          <strong className={styles.radarPreco}>
+            R$ {Math.round(item.preco).toLocaleString("pt-BR")}
+          </strong>
+        )}
+      </div>
+      <strong className={styles.radarTitulo}>{item.endereco || item.titulo}</strong>
+      {item.endereco && item.titulo && item.titulo !== item.endereco && (
+        <small className={styles.radarSub}>{item.titulo}</small>
+      )}
+      {detalhes && <small className={styles.radarSub}>{detalhes}</small>}
+      <div className={styles.radarAcoes}>
+        {href && (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={styles.radarLinkPrimario}
+          >
+            Abrir anúncio ↗
+          </a>
+        )}
+        <button
+          type="button"
+          className={styles.radarBtnSecundario}
+          onClick={() => router.push(`/avaliacao?radarAnuncio=${encodeURIComponent(item.id)}`)}
+        >
+          Avaliar
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function RespostaEstruturada({ blocos }: { blocos: BlocoAssistente[] }) {
   const router = useRouter();
   const aplicarBusca = usePipelineUi((s) => s.aplicarBusca);
@@ -119,6 +185,7 @@ export default function RespostaEstruturada({ blocos }: { blocos: BlocoAssistent
       <strong>{bloco.titulo}</strong>
       {bloco.tipo === "analise_aprofundada" && <RelatorioAnaliseAprofundadaView relatorio={bloco.relatorio} />}
       {bloco.tipo === "avaliacao_rapida" && <CardAvaliacaoRapidaAssistente itens={bloco.itens} avaliacao={bloco.avaliacao} />}
+      {bloco.tipo === "anuncios_radar" && bloco.itens.map((item) => <CardAnuncioRadarAssistente key={item.id} item={item} />)}
       {bloco.tipo === "metricas" && <div className={styles.metricas}>{bloco.itens.map((item) => <div key={item.rotulo}><span>{item.rotulo}</span><b>{item.valor}</b></div>)}</div>}
       {bloco.tipo === "imoveis" && bloco.itens.map((item) => <button className={styles.item} type="button" key={item.id} onClick={() => abrirImovel(item.id, item.codigo)}><span><b>{item.codigo}</b> · {item.status}</span><small>{item.endereco}{item.bairro ? ` · ${item.bairro}` : ""}{item.marcoEm ? ` · ${item.marco} em ${item.marcoEm}` : ""}{item.diasSemMovimento != null ? ` · ${item.diasSemMovimento} dias` : ""}</small></button>)}
       {bloco.tipo === "agenda" && bloco.itens.map((item) => <button className={styles.item} type="button" key={item.id} onClick={() => { router.push("/agenda"); abrirModal("agenda", item.id); }}><span><b>{item.titulo}</b>{item.concluido ? " · concluido" : ""}</span><small>{item.data}{item.hora ? ` às ${item.hora}` : ""} · {item.tipo}</small>{item.automacao && <small>{item.automacao}</small>}</button>)}

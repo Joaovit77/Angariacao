@@ -388,6 +388,54 @@ button.item:hover { border-color: var(--good); }
 .avaliacaoBtnSalvo { background: var(--good-soft); color: var(--good); border-color: var(--good) !important; }
 .avaliacaoBtnSecundario { background: var(--bg-elev-2); color: var(--text); }
 .avaliacaoBtnSecundario:hover:not(:disabled) { border-color: var(--accent); background: var(--bg-elev-3); }
+.radarItem {
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--bg);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.radarItemTopo { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.radarSelos { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.radarPortal,
+.radarSeloProp,
+.radarSeloEnd,
+.radarSeloNovo {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.radarPortal { background: var(--bg-elev-2); color: var(--text-dim); border: 1px solid var(--border-soft); }
+.radarSeloProp { background: var(--good-soft); color: var(--good); }
+.radarSeloEnd { background: var(--accent-soft); color: var(--accent-strong); }
+.radarSeloNovo { background: var(--accent); color: var(--sobre-cor); }
+.radarPreco { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.radarTitulo { font-size: 12.5px; color: var(--text); line-height: 1.35; }
+.radarSub { color: var(--text-dim); font-size: 11px; line-height: 1.35; }
+.radarAcoes { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 4px; }
+.radarLinkPrimario,
+.radarBtnSecundario {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 9px;
+  padding: 6px 11px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform .14s ease, border-color .16s ease, background-color .16s ease;
+}
+.radarLinkPrimario { background: var(--good); color: var(--sobre-cor); border: 1px solid transparent; }
+.radarLinkPrimario:hover { transform: translateY(-1px); filter: brightness(1.06); }
+.radarBtnSecundario { background: var(--bg-elev-2); color: var(--text); border: 1px solid var(--border); }
+.radarBtnSecundario:hover { border-color: var(--accent); transform: translateY(-1px); }
 .historico { display: flex; flex-direction: column; border-left: 2px solid var(--good); padding-left: 8px; gap: 2px; }
 .historico span { font-size: 13px; }
 

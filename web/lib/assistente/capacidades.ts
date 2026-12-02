@@ -407,6 +407,25 @@ export const CATALOGO_CAPACIDADES_ASSISTENTE: readonly DefinicaoCapacidadeAssist
     destaque: true,
   },
   {
+    id: "consultar_radar_oportunidades",
+    nome: "Consultar oportunidades do Radar",
+    descricao: "Busca anúncios salvos no seu Radar que têm endereço completo (rua + número) ou são da OLX direto com o proprietário, devolvendo o link direto de cada anúncio e ignorando os que já estão no Pipeline.",
+    categoria: "consultar",
+    tipo: "consulta",
+    controle: "Somente consulta",
+    exemplos: [
+      "Olha o radar e me passa imóveis com endereço completo e OLX direto com proprietário",
+      "Tem algum anúncio novo na OLX direto com o proprietário no Centro?",
+    ],
+    limitacoes: [
+      "Lê exclusivamente anúncios já coletados no Radar da sua conta; não dispara uma varredura externa em tempo real.",
+    ],
+    ferramentas: ["consultar_radar_oportunidades"],
+    termosDescoberta: ["radar", "olx proprietário", "direto com proprietário", "endereço completo no radar", "oportunidades do radar", "link do anúncio"],
+    contextoNecessario: [],
+    destaque: true,
+  },
+  {
     id: "consultar_comparaveis_mercado",
     nome: "Consultar comparáveis salvos",
     descricao: "Consulta os comparáveis de mercado já salvos na sua base por bairro, cidade, tipo ou quartos, calculando mediana, mínimo e máximo de valor anunciado.",

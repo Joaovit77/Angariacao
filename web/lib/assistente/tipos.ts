@@ -325,6 +325,23 @@ export interface DadosBlocoAvaliacaoRapida {
   mensagemProprietario: string | null;
 }
 
+export interface ItemAnuncioRadarAssistente {
+  id: string;
+  portal: string;
+  portalRotulo: string;
+  titulo: string;
+  endereco: string | null;
+  bairro: string | null;
+  preco: number | null;
+  quartos: number | null;
+  areaM2: number | null;
+  url: string;
+  diretoProprietario: boolean;
+  enderecoCompleto: boolean;
+  visto: boolean;
+  encontradoEm: string;
+}
+
 export type BlocoAssistente =
   | { tipo: "imoveis"; titulo: string; itens: ItemImovelAssistente[] }
   | { tipo: "agenda"; titulo: string; itens: ItemAgendaAssistente[] }
@@ -332,6 +349,7 @@ export type BlocoAssistente =
   | { tipo: "conversas_respondidas"; titulo: string; itens: ItemConversaRespondidaAssistente[] }
   | { tipo: "metricas"; titulo: string; itens: Array<{ rotulo: string; valor: string; detalhe?: string }> }
   | { tipo: "avaliacao_rapida"; titulo: string; itens: Array<{ rotulo: string; valor: string; detalhe?: string }>; avaliacao: DadosBlocoAvaliacaoRapida }
+  | { tipo: "anuncios_radar"; titulo: string; itens: ItemAnuncioRadarAssistente[] }
   | { tipo: "historico"; titulo: string; itens: Array<{ data: string; tipo: string; texto: string }> }
   | { tipo: "analise_aprofundada"; titulo: string; itens: []; relatorio: RelatorioAnaliseAprofundada };
 

@@ -38,7 +38,13 @@ import {
   carregarComparaveisMercadoComCliente,
   mapearComparaveisMercado,
 } from "@/lib/persistencia/comparaveisMercado";
-import type { BlocoAssistente, ContextoAssistente, ItemConversaRespondidaAssistente, ItemHistoricoAssistente, ItemImovelAssistente } from "@/lib/assistente/tipos";
+import { rotuloPortal, type AnuncioCentralAngariacao } from "@/lib/calculo/centralAngariacao";
+import { qualidadeLocalizacaoRadar } from "@/lib/calculo/localizacaoRadar";
+import { classificarRelevanciaRadarOlx } from "@/lib/calculo/relevanciaRadarOlx";
+import { urlsDosImoveis } from "@/lib/calculo/repeticaoCentralAngariacao";
+import { urlCanonicaDeAnuncio } from "@/lib/calculo/comparaveisMercado";
+import { chaveNormalizada } from "@/lib/normalizacao";
+import type { BlocoAssistente, ContextoAssistente, ItemAnuncioRadarAssistente, ItemConversaRespondidaAssistente, ItemHistoricoAssistente, ItemImovelAssistente } from "@/lib/assistente/tipos";
 import { resolverReferenciaImovelHistorico, type ReferenciaImovelResolvida } from "@/lib/assistente/referencias";
 
 export const DEFINICOES_FERRAMENTAS = [
@@ -311,6 +317,33 @@ export const DEFINICOES_FERRAMENTAS = [
         limite: { type: ["integer", "null"], description: "Quantidade maxima de imoveis retornados (padrao 10, max 20)." },
       },
       required: ["dias_minimos", "limite"],
+      additionalProperties: false,
+    },
+  },
+  {
+    type: "function" as const,
+    name: "consultar_radar_oportunidades",
+    description: "Consulta anuncios ja coletados no Radar do usuario (radar_anuncios) filtrando oportunidades com endereco completo (logradouro + numero confiavel) e/ou anuncios da OLX direto com o proprietario, retornando link direto (url), endereco, bairro e preco. Por padrao ignora anuncios que ja estao no Pipeline e anuncios que parecem quarto/vaga individual.",
+    strict: true,
+    parameters: {
+      type: "object",
+      properties: {
+        modo: {
+          type: ["string", "null"],
+          enum: ["ambos", "endereco_completo", "olx_proprietario", null],
+          description: "ambos (padrao: endereco completo OU OLX direto com proprietario), endereco_completo, ou olx_proprietario.",
+        },
+        bairro: { type: ["string", "null"], description: "Filtro opcional por bairro, ou null." },
+        portal: {
+          type: ["string", "null"],
+          enum: ["olx", "chaves-na-mao", "wimoveis", "viva-real", "zap", null],
+          description: "Filtro opcional por portal, ou null.",
+        },
+        somente_nao_vistos: { type: ["boolean", "null"], description: "Se true, retorna apenas anuncios ainda nao vistos no Radar." },
+        excluir_ja_no_pipeline: { type: ["boolean", "null"], description: "Se false, inclui anuncios ja cadastrados no Pipeline. Padrao true." },
+        limite: { type: ["integer", "null"], description: "Quantidade maxima de anuncios retornados (padrao 10, max 20)." },
+      },
+      required: ["modo", "bairro", "portal", "somente_nao_vistos", "excluir_ja_no_pipeline", "limite"],
       additionalProperties: false,
     },
   },
@@ -1349,6 +1382,151 @@ export async function executarFerramenta(
             tipo: "imoveis",
             titulo: `Imóveis publicados há ${diasMinimos}+ dias (${analise.totalEncalhados})`,
             itens: blocoItens,
+          }
+        : undefined,
+    };
+  }
+
+  if (nome === "consultar_radar_oportunidades") {
+    const modo =
+      args.modo === "endereco_completo" || args.modo === "olx_proprietario"
+        ? args.modo
+        : "ambos";
+    const bairroFiltro = texto(args.bairro);
+    const bairroChave = bairroFiltro ? chaveNormalizada(bairroFiltro) : null;
+    const portalFiltro = texto(args.portal);
+    const somenteNaoVistos = args.somente_nao_vistos === true;
+    const excluirPipeline = args.excluir_ja_no_pipeline !== false;
+    const lim = limite(args.limite);
+
+    let consulta = supabase
+      .from("radar_anuncios")
+      .select("id,portal,id_externo,url,dados,visto,encontrado_em")
+      .eq("user_id", userId)
+      .order("encontrado_em", { ascending: false })
+      .limit(500);
+    if (portalFiltro) consulta = consulta.eq("portal", portalFiltro);
+    if (somenteNaoVistos) consulta = consulta.eq("visto", false);
+
+    const { data, error } = await consulta;
+    if (error) throw new Error(`Falha ao consultar anuncios do Radar: ${error.message}`);
+
+    const urlsPipeline = excluirPipeline
+      ? urlsDosImoveis((await todosImoveis(supabase, userId, cache)).map(fromDbImovel))
+      : new Set<string>();
+
+    const vistosChave = new Set<string>();
+    const candidatos: Array<{ item: ItemAnuncioRadarAssistente; prioridade: number }> = [];
+
+    for (const row of (data || []) as Array<{
+      id: string;
+      portal: string;
+      id_externo: string;
+      url: string;
+      dados: Partial<AnuncioCentralAngariacao> | null;
+      visto: boolean | null;
+      encontrado_em: string;
+    }>) {
+      const chave = `${row.portal}:${row.id_externo}`;
+      if (vistosChave.has(chave)) continue;
+      vistosChave.add(chave);
+
+      const dados = row.dados || {};
+      const url = String(row.url || dados.url || "").trim();
+      if (!url) continue;
+      if (excluirPipeline && urlsPipeline.has(urlCanonicaDeAnuncio(url))) continue;
+
+      const bairroAnuncio = dados.bairro ? String(dados.bairro).trim() : null;
+      const enderecoAnuncio = dados.endereco ? String(dados.endereco).trim() : null;
+      if (bairroChave) {
+        const alvoBairro = chaveNormalizada([bairroAnuncio, enderecoAnuncio, dados.titulo].filter(Boolean).join(" "));
+        if (!alvoBairro.includes(bairroChave)) continue;
+      }
+
+      const qualidadeLoc = qualidadeLocalizacaoRadar({
+        endereco: enderecoAnuncio,
+        bairro: bairroAnuncio,
+        cidade: dados.cidade ?? null,
+        descricao: dados.descricao ?? null,
+      });
+      const enderecoCompleto = qualidadeLoc.categoria === "logradouro_numero";
+      const diretoProprietario =
+        row.portal === "olx"
+        && dados.anunciante === "proprietario"
+        && classificarRelevanciaRadarOlx(dados.titulo).classe !== "parece_quarto";
+
+      const entra =
+        modo === "endereco_completo"
+          ? enderecoCompleto
+          : modo === "olx_proprietario"
+            ? diretoProprietario
+            : enderecoCompleto || diretoProprietario;
+      if (!entra) continue;
+
+      const precoNum = typeof dados.preco === "number" && Number.isFinite(dados.preco) && dados.preco > 0
+        ? dados.preco
+        : null;
+      const quartosNum = typeof dados.quartos === "number" && Number.isInteger(dados.quartos)
+        ? dados.quartos
+        : null;
+      const areaNum = typeof dados.areaM2 === "number" && Number.isFinite(dados.areaM2) && dados.areaM2 > 0
+        ? dados.areaM2
+        : null;
+
+      // Prioridade: 0 = OLX proprietário + endereço completo, 1 = OLX proprietário, 2 = endereço completo;
+      // dentro do mesmo grupo, não vistos vêm antes e mais recentes primeiro.
+      const grupo = diretoProprietario && enderecoCompleto ? 0 : diretoProprietario ? 1 : 2;
+      const prioridade = grupo * 2 + (row.visto ? 1 : 0);
+
+      candidatos.push({
+        prioridade,
+        item: {
+          id: row.id,
+          portal: row.portal,
+          portalRotulo: rotuloPortal(row.portal as AnuncioCentralAngariacao["portal"]),
+          titulo: String(dados.titulo || "Anúncio sem título").trim(),
+          endereco: enderecoAnuncio,
+          bairro: bairroAnuncio,
+          preco: precoNum,
+          quartos: quartosNum,
+          areaM2: areaNum,
+          url,
+          diretoProprietario,
+          enderecoCompleto,
+          visto: Boolean(row.visto),
+          encontradoEm: row.encontrado_em,
+        },
+      });
+    }
+
+    candidatos.sort((a, b) => a.prioridade - b.prioridade || b.item.encontradoEm.localeCompare(a.item.encontradoEm));
+
+    const totalOlxProprietario = candidatos.filter((c) => c.item.diretoProprietario).length;
+    const totalEnderecoCompleto = candidatos.filter((c) => c.item.enderecoCompleto).length;
+    const itens: ItemAnuncioRadarAssistente[] = candidatos.slice(0, lim).map((c) => c.item);
+
+    const tituloBloco =
+      modo === "olx_proprietario"
+        ? `Radar · OLX direto com proprietário (${candidatos.length})`
+        : modo === "endereco_completo"
+          ? `Radar · Endereço completo (${candidatos.length})`
+          : `Oportunidades do Radar (${candidatos.length})`;
+
+    return {
+      dados: {
+        modo,
+        filtros: { bairro: bairroFiltro, portal: portalFiltro, somenteNaoVistos, excluirPipeline },
+        totalEncontrado: candidatos.length,
+        totalOlxProprietario,
+        totalEnderecoCompleto,
+        itensRetornados: itens.length,
+        itens,
+      },
+      bloco: itens.length
+        ? {
+            tipo: "anuncios_radar",
+            titulo: tituloBloco,
+            itens,
           }
         : undefined,
     };
