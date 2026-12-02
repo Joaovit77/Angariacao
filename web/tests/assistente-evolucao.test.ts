@@ -9,6 +9,11 @@ import {
   prepararRetiradaImovel,
 } from "@/lib/servidor/assistente/acoes";
 import { executarFerramenta } from "@/lib/servidor/assistente/ferramentas";
+import {
+  analisarImoveisEncalhados,
+  montarMensagemAjustePreco,
+} from "@/lib/calculo/imoveisEncalhados";
+import type { Imovel } from "@/lib/tipos";
 
 describe("Evolução do Assistente: reativar arquivados, retirar imóvel e comparáveis de mercado", () => {
   it("define política de alto risco com confirmação obrigatória para reativação e retirada", () => {
@@ -272,7 +277,9 @@ describe("Evolução do Assistente: reativar arquivados, retirar imóvel e compa
     expect(Number(dados.valorRecomendado)).toBeGreaterThanOrEqual(2000);
     expect(Number(dados.valorRecomendado)).toBeLessThanOrEqual(2600);
     expect(dados.comparacaoPretensao).toMatchObject({ direcao: "acima" });
-    expect(res.bloco?.tipo).toBe("metricas");
+    expect(typeof dados.mensagemProprietario).toBe("string");
+    expect(String(dados.mensagemProprietario)).toContain("acima da referência");
+    expect(res.bloco?.tipo).toBe("avaliacao_rapida");
   });
 
   it("fazer_avaliacao_rapida não inventa preço quando faltam dados ou comparáveis", async () => {
@@ -350,5 +357,112 @@ describe("Evolução do Assistente: reativar arquivados, retirar imóvel e compa
       situacao: "insuficiente",
       valorRecomendado: null,
     });
+  });
+
+  it("analisarImoveisEncalhados prioriza imóveis publicados há 30+ dias acima do mercado e gera argumento", () => {
+    expect(CATALOGO_CAPACIDADES_ASSISTENTE.some((c) => c.id === "consultar_imoveis_encalhados")).toBe(true);
+
+    const baseImovel = (parcial: Partial<Imovel>): Imovel => ({
+      id: "id",
+      codigo: "LD-000",
+      endereco: "Rua Paranaguá, 100",
+      bairro: "Centro",
+      cidade: "Londrina",
+      estado: "PR",
+      tipo: "Apartamento",
+      areaUtilM2: 70,
+      quartos: 2,
+      banheiros: 1,
+      vagas: 1,
+      valorAluguel: 2200,
+      status: "Publicado",
+      proprietarioNome: "Carlos Silva",
+      statusHistory: [],
+      ...parcial,
+    } as Imovel);
+
+    const imoveis: Imovel[] = [
+      // Encalhado acima do mercado (publicado há 45 dias, pedindo R$ 3.100 vs ~R$ 2.300)
+      baseImovel({
+        id: "enc-caro",
+        codigo: "LD-301",
+        endereco: "Rua Paranaguá, 150",
+        valorAluguel: 3100,
+        status: "Publicado",
+        statusHistory: [{ status: "Publicado", date: "2026-10-15" }],
+      }),
+      // Encalhado alinhado (publicado há 40 dias, pedindo R$ 2.300)
+      baseImovel({
+        id: "enc-alinhado",
+        codigo: "LD-302",
+        endereco: "Rua Paranaguá, 180",
+        valorAluguel: 2300,
+        status: "Publicado",
+        statusHistory: [{ status: "Publicado", date: "2026-10-20" }],
+      }),
+      // Publicado recente (10 dias) -> não entra
+      baseImovel({
+        id: "recente",
+        codigo: "LD-303",
+        valorAluguel: 3500,
+        status: "Publicado",
+        statusHistory: [{ status: "Publicado", date: "2026-11-22" }],
+      }),
+      // Arquivado -> não entra
+      baseImovel({
+        id: "arquivado",
+        codigo: "LD-304",
+        arquivado: true,
+        status: "Publicado",
+        statusHistory: [{ status: "Publicado", date: "2026-09-01" }],
+      }),
+      // Referências internas locadas
+      baseImovel({
+        id: "ref-1",
+        codigo: "LD-101",
+        endereco: "Rua Paranaguá, 110",
+        valorAluguel: 2200,
+        status: "Locado",
+        locadoEm: "2026-11-10",
+      }),
+      baseImovel({
+        id: "ref-2",
+        codigo: "LD-102",
+        endereco: "Rua Paranaguá, 210",
+        valorAluguel: 2350,
+        status: "Locado",
+        locadoEm: "2026-11-18",
+      }),
+      baseImovel({
+        id: "ref-3",
+        codigo: "LD-103",
+        endereco: "Rua Paranaguá, 250",
+        valorAluguel: 2300,
+        status: "Locado",
+        locadoEm: "2026-11-25",
+      }),
+    ];
+
+    const resumo = analisarImoveisEncalhados(imoveis, [], {
+      diasMinimos: 30,
+      hoje: "2026-12-02",
+    });
+
+    expect(resumo.totalEncalhados).toBe(2);
+    expect(resumo.totalAcimaMercado).toBe(1);
+    expect(resumo.itens[0].codigo).toBe("LD-301");
+    expect(resumo.itens[0].situacaoPreco).toBe("acima_mercado");
+    expect(resumo.itens[0].mensagemAjuste).toContain("Olá, Carlos!");
+    expect(resumo.itens[0].mensagemAjuste).toContain("LD-301");
+    expect(resumo.itens[1].codigo).toBe("LD-302");
+    expect(resumo.itens[1].situacaoPreco).toBe("alinhado");
+
+    expect(montarMensagemAjustePreco({
+      valorAtual: 2500,
+      valorMinimo: null,
+      valorRecomendado: null,
+      valorMaximo: null,
+      comparaveisUsados: 0,
+    })).toBeNull();
   });
 });

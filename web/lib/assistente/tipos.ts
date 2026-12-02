@@ -1,5 +1,6 @@
 import type { NivelAutonomiaAssistente, TipoAcaoOperacionalAssistente } from "./politicas";
 import type { PedidoAnaliseAprofundada, RelatorioAnaliseAprofundada } from "./analiseAprofundada";
+import type { EntradaAvaliacao, ResultadoAvaliacao } from "../calculo/avaliacao";
 
 export type PapelAssistente = "usuario" | "assistente";
 
@@ -315,12 +316,22 @@ export interface ItemConversaRespondidaAssistente {
   rascunhoDisponivel: boolean;
 }
 
+export interface DadosBlocoAvaliacaoRapida {
+  entrada: EntradaAvaliacao;
+  resultado: ResultadoAvaliacao;
+  valorProprietario: number | null;
+  imovelId: string | null;
+  codigoImovel: string | null;
+  mensagemProprietario: string | null;
+}
+
 export type BlocoAssistente =
   | { tipo: "imoveis"; titulo: string; itens: ItemImovelAssistente[] }
   | { tipo: "agenda"; titulo: string; itens: ItemAgendaAssistente[] }
   | { tipo: "mensagens_agendadas"; titulo: string; itens: ItemMensagemAgendadaAssistente[] }
   | { tipo: "conversas_respondidas"; titulo: string; itens: ItemConversaRespondidaAssistente[] }
   | { tipo: "metricas"; titulo: string; itens: Array<{ rotulo: string; valor: string; detalhe?: string }> }
+  | { tipo: "avaliacao_rapida"; titulo: string; itens: Array<{ rotulo: string; valor: string; detalhe?: string }>; avaliacao: DadosBlocoAvaliacaoRapida }
   | { tipo: "historico"; titulo: string; itens: Array<{ data: string; tipo: string; texto: string }> }
   | { tipo: "analise_aprofundada"; titulo: string; itens: []; relatorio: RelatorioAnaliseAprofundada };
 

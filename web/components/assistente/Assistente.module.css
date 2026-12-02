@@ -194,6 +194,17 @@ button.item:hover { border-color: var(--good); }
 .metricas div { background: var(--bg-elev-1); border: 1px solid var(--border); border-radius: 9px; padding: 8px; display: flex; flex-direction: column; }
 .metricas span { font-size: 11px; color: var(--text-dim); }
 .metricas b { font-size: 18px; }
+.avaliacaoCard { display: flex; flex-direction: column; gap: 9px; }
+.avaliacaoMensagem { border: 1px solid var(--border); border-radius: 9px; background: var(--bg-elev-1); padding: 8px 10px; }
+.avaliacaoMensagem summary { cursor: pointer; font-size: 11px; font-weight: 800; color: var(--accent-strong); }
+.avaliacaoMensagem p { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--text); white-space: pre-wrap; }
+.avaliacaoAcoes { display: flex; flex-wrap: wrap; gap: 7px; }
+.avaliacaoAcoes button { border: 1px solid var(--border); border-radius: 9px; padding: 7px 11px; font: inherit; font-size: 11px; font-weight: 800; cursor: pointer; transition: border-color .15s, opacity .15s; }
+.avaliacaoAcoes button:disabled { opacity: .65; cursor: default; }
+.avaliacaoBtnPrimario { background: var(--accent); color: var(--sobre-cor); border-color: transparent !important; }
+.avaliacaoBtnSalvo { background: var(--good-soft); color: var(--good); border-color: var(--good) !important; }
+.avaliacaoBtnSecundario { background: var(--bg-elev-1); color: var(--text); }
+.avaliacaoBtnSecundario:hover { border-color: var(--accent); }
 .historico { display: flex; flex-direction: column; border-left: 2px solid var(--good); padding-left: 8px; gap: 2px; }
 .historico span { font-size: 13px; }
 

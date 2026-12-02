@@ -20,6 +20,7 @@ import { analisarIdadeAnuncio } from "@/lib/calculo/idadeAnuncio";
 import { useAppStore } from "@/lib/store";
 import { usePipelineUi } from "@/lib/uiPipeline";
 import { IconeInsight } from "./icones";
+import RadarEncalhados from "./RadarEncalhados";
 
 function CartaoInsight({ i, aoAbrirNoPipeline, destaque }: {
   i: Insight;
@@ -276,6 +277,8 @@ export default function InsightsView() {
           );
         })
       )}
+
+      <RadarEncalhados />
 
       <IdadeDoAnuncio />
     </>

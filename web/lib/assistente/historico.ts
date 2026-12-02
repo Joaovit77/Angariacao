@@ -36,7 +36,7 @@ export function compactarBlocosParaHistorico(blocos: BlocoAssistente[] | undefin
     if (bloco.tipo === "conversas_respondidas") return [{ tipo: bloco.tipo, itens: bloco.itens.slice(0, MAX_ITENS_POR_BLOCO).map((item) => ({
       imovelId: textoSeguro(item.imovelId, 100), codigo: textoSeguro(item.codigo, 40), proprietario: textoSeguro(item.proprietario), ultimaRespostaEm: textoSeguro(item.ultimaRespostaEm, 40), aguardandoCorretor: item.aguardandoCorretor,
     })) }];
-    if (bloco.tipo === "metricas") return [{ tipo: bloco.tipo, itens: bloco.itens.slice(0, MAX_ITENS_POR_BLOCO).map((item) => ({ rotulo: textoSeguro(item.rotulo), valor: textoSeguro(item.valor) })) }];
+    if (bloco.tipo === "metricas" || bloco.tipo === "avaliacao_rapida") return [{ tipo: "metricas", itens: bloco.itens.slice(0, MAX_ITENS_POR_BLOCO).map((item) => ({ rotulo: textoSeguro(item.rotulo), valor: textoSeguro(item.valor) })) }];
     // Historico detalhado pode conter notas livres e nao e necessario para resolver "desses".
     return [];
   });

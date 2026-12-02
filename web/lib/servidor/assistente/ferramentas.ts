@@ -30,7 +30,14 @@ import {
 } from "@/lib/calculo/avaliacao";
 import { normalizarUf, ufValida } from "@/lib/calculo/geografia";
 import { resolverCidadePadrao } from "@/lib/configuracaoUsuario";
-import { carregarComparaveisMercadoComCliente } from "@/lib/persistencia/comparaveisMercado";
+import {
+  analisarImoveisEncalhados,
+  montarMensagemAjustePreco,
+} from "@/lib/calculo/imoveisEncalhados";
+import {
+  carregarComparaveisMercadoComCliente,
+  mapearComparaveisMercado,
+} from "@/lib/persistencia/comparaveisMercado";
 import type { BlocoAssistente, ContextoAssistente, ItemConversaRespondidaAssistente, ItemHistoricoAssistente, ItemImovelAssistente } from "@/lib/assistente/tipos";
 import { resolverReferenciaImovelHistorico, type ReferenciaImovelResolvida } from "@/lib/assistente/referencias";
 
@@ -289,6 +296,21 @@ export const DEFINICOES_FERRAMENTAS = [
         "diferenciais",
         "valor_proprietario",
       ],
+      additionalProperties: false,
+    },
+  },
+  {
+    type: "function" as const,
+    name: "consultar_imoveis_encalhados",
+    description: "Identifica imoveis ativos com status Publicado ha mais de X dias (padrao 30) sem locar e cruza o aluguel anunciado com o motor oficial de Avaliacao Rapida para apontar quais estao acima do mercado e precisam de revisao de preco com o proprietario.",
+    strict: true,
+    parameters: {
+      type: "object",
+      properties: {
+        dias_minimos: { type: ["integer", "null"], description: "Minimo de dias publicado para considerar encalhado (padrao 30)." },
+        limite: { type: ["integer", "null"], description: "Quantidade maxima de imoveis retornados (padrao 10, max 20)." },
+      },
+      required: ["dias_minimos", "limite"],
       additionalProperties: false,
     },
   },
@@ -1162,6 +1184,19 @@ export async function executarFerramenta(
     const externos = await carregarComparaveisMercadoComCliente(supabase, userId, entrada);
     const resultado = avaliarImovel(entrada, [...internos, ...externos], todayISO());
     const comparacao = compararPretensao(valorProprietario, resultado.valorRecomendado);
+    const mensagemProprietario = montarMensagemAjustePreco({
+      nomeProprietario: imovelAlvo?.proprietarioNome ?? null,
+      codigoImovel: imovelAlvo?.codigo ?? null,
+      bairro: entrada.bairro ?? null,
+      tipo: entrada.tipo,
+      valorAtual: valorProprietario,
+      valorMinimo: resultado.valorMinimo,
+      valorRecomendado: resultado.valorRecomendado,
+      valorMaximo: resultado.valorMaximo,
+      comparaveisUsados: resultado.comparaveis.length,
+      direcao: comparacao?.direcao ?? null,
+      percentual: comparacao?.percentual ?? null,
+    });
     const fmt = (n: number) => `R$ ${Math.round(n).toLocaleString("pt-BR")}`;
 
     const itensBloco = resultado.valorRecomendado != null
@@ -1209,6 +1244,7 @@ export async function executarFerramenta(
         estrategias: resultado.estrategias,
         valorProprietario,
         comparacaoPretensao: comparacao,
+        mensagemProprietario,
         explicacao: resultado.explicacao,
         metodologia: {
           modoAmostra: resultado.metodologia.modoAmostra,
@@ -1231,10 +1267,90 @@ export async function executarFerramenta(
         })),
       },
       bloco: {
-        tipo: "metricas",
+        tipo: "avaliacao_rapida",
         titulo: `Avaliação Rápida${imovelAlvo ? ` — ${imovelAlvo.codigo}` : bairro ? ` — ${bairro}` : ""}`,
         itens: itensBloco,
+        avaliacao: {
+          entrada,
+          resultado,
+          valorProprietario,
+          imovelId: imovelAlvo?.id ?? null,
+          codigoImovel: imovelAlvo?.codigo ?? null,
+          mensagemProprietario,
+        },
       },
+    };
+  }
+
+  if (nome === "consultar_imoveis_encalhados") {
+    const diasMinimos = typeof args.dias_minimos === "number" && Number.isInteger(args.dias_minimos) && args.dias_minimos >= 1
+      ? Math.min(365, args.dias_minimos)
+      : 30;
+    const lim = limite(args.limite);
+
+    const rows = await todosImoveis(supabase, userId, cache);
+    const imoveis = rows.map(fromDbImovel);
+    const { data: config } = await supabase
+      .from("user_config")
+      .select("cidade_padrao,uf_padrao")
+      .eq("user_id", userId)
+      .maybeSingle();
+    const padrao = resolverCidadePadrao(
+      config ? { cidadePadrao: config.cidade_padrao, ufPadrao: config.uf_padrao } : null,
+      imoveis,
+    );
+
+    const { data: comparaveisRows, error: erroComp } = await supabase
+      .from("comparaveis_mercado")
+      .select("id, portal, id_externo, url, url_canonica, fingerprint_forte, titulo, tipo, endereco, bairro, cidade, estado, cidade_chave, regiao, area_m2, area_privativa_m2, area_total_m2, quartos, banheiros, vagas, valor_anunciado, publicado_em, primeiro_visto_em, ultimo_visto_em, status_anuncio")
+      .eq("user_id", userId)
+      .eq("finalidade", "locacao")
+      .order("ultimo_visto_em", { ascending: false })
+      .limit(500);
+    if (erroComp) throw new Error(`Falha ao consultar comparaveis de mercado: ${erroComp.message}`);
+
+    const comparaveisExternos = mapearComparaveisMercado(
+      (comparaveisRows || []) as Parameters<typeof mapearComparaveisMercado>[0],
+    );
+    const analise = analisarImoveisEncalhados(imoveis, comparaveisExternos, {
+      diasMinimos,
+      hoje: todayISO(),
+      cidadePadrao: padrao.origem !== "nenhuma" ? padrao.cidade : null,
+      ufPadrao: padrao.origem !== "nenhuma" ? padrao.uf : null,
+    });
+
+    const selecionados = analise.itens.slice(0, lim);
+    const blocoItens: ItemImovelAssistente[] = selecionados.map((item) => ({
+      id: item.imovelId,
+      codigo: item.codigo,
+      endereco: item.endereco,
+      bairro: item.bairro,
+      status: item.situacaoPreco === "acima_mercado" && item.percentualDesvio != null
+        ? `Publicado (+${item.percentualDesvio}% acima)`
+        : item.situacaoPreco === "alinhado"
+          ? "Publicado (preço alinhado)"
+          : "Publicado",
+      responsavel: item.proprietario || "Sem proprietário",
+      diasSemMovimento: item.diasPublicado,
+    }));
+
+    return {
+      dados: {
+        diasMinimos: analise.diasMinimos,
+        totalPublicadosAtivos: analise.totalPublicadosAtivos,
+        totalEncalhados: analise.totalEncalhados,
+        totalAcimaMercado: analise.totalAcimaMercado,
+        totalAlinhados: analise.totalAlinhados,
+        totalSemReferencia: analise.totalSemReferencia,
+        itens: selecionados,
+      },
+      bloco: blocoItens.length
+        ? {
+            tipo: "imoveis",
+            titulo: `Imóveis publicados há ${diasMinimos}+ dias (${analise.totalEncalhados})`,
+            itens: blocoItens,
+          }
+        : undefined,
     };
   }
 

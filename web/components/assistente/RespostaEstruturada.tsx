@@ -1,12 +1,106 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { BlocoAssistente } from "@/lib/assistente/tipos";
+import type { BlocoAssistente, DadosBlocoAvaliacaoRapida } from "@/lib/assistente/tipos";
 import { blocosComItens } from "@/lib/assistente/historico";
+import { useSessao } from "@/components/SessaoProvider";
+import { registrarAvaliacao } from "@/lib/persistencia/avaliacoes";
+import { toast } from "@/lib/toast";
 import { usePipelineUi } from "@/lib/uiPipeline";
 import { useUiModal } from "@/lib/uiModal";
 import styles from "./Assistente.module.css";
 import RelatorioAnaliseAprofundadaView from "./RelatorioAnaliseAprofundada";
+
+function CardAvaliacaoRapidaAssistente({
+  itens,
+  avaliacao,
+}: {
+  itens: Array<{ rotulo: string; valor: string; detalhe?: string }>;
+  avaliacao: DadosBlocoAvaliacaoRapida;
+}) {
+  const router = useRouter();
+  const { usuario } = useSessao();
+  const [salvando, setSalvando] = useState(false);
+  const [salva, setSalva] = useState(false);
+  const [copiada, setCopiada] = useState(false);
+
+  const podeSalvar = Boolean(usuario?.id) && avaliacao.resultado.valorRecomendado != null;
+
+  async function salvarNoHistorico() {
+    if (!usuario?.id || salvando || salva) return;
+    setSalvando(true);
+    try {
+      await registrarAvaliacao(
+        usuario.id,
+        avaliacao.entrada,
+        avaliacao.valorProprietario,
+        avaliacao.resultado,
+      );
+      setSalva(true);
+      toast("Avaliação salva no histórico.", "success");
+    } catch {
+      toast("Não foi possível salvar a avaliação no histórico.", "error");
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function copiarMensagem() {
+    if (!avaliacao.mensagemProprietario) return;
+    try {
+      await navigator.clipboard.writeText(avaliacao.mensagemProprietario);
+      setCopiada(true);
+      toast("Argumento copiado para o WhatsApp.", "success");
+      setTimeout(() => setCopiada(false), 2500);
+    } catch {
+      toast("Não foi possível copiar automaticamente.", "error");
+    }
+  }
+
+  function abrirTelaAvaliacao() {
+    router.push(avaliacao.imovelId ? `/avaliacao?imovel=${encodeURIComponent(avaliacao.imovelId)}` : "/avaliacao");
+  }
+
+  return (
+    <div className={styles.avaliacaoCard}>
+      <div className={styles.metricas}>
+        {itens.map((item) => (
+          <div key={item.rotulo}>
+            <span>{item.rotulo}</span>
+            <b>{item.valor}</b>
+          </div>
+        ))}
+      </div>
+      {avaliacao.mensagemProprietario && (
+        <details className={styles.avaliacaoMensagem}>
+          <summary>Ver argumento pronto para o proprietário (WhatsApp)</summary>
+          <p>{avaliacao.mensagemProprietario}</p>
+        </details>
+      )}
+      <div className={styles.avaliacaoAcoes}>
+        {podeSalvar && (
+          <button
+            type="button"
+            className={salva ? styles.avaliacaoBtnSalvo : styles.avaliacaoBtnPrimario}
+            onClick={salvarNoHistorico}
+            disabled={salvando || salva}
+          >
+            {salva ? "Salva no histórico ✓" : salvando ? "Salvando..." : "Salvar no histórico"}
+          </button>
+        )}
+        {avaliacao.mensagemProprietario && (
+          <button type="button" className={styles.avaliacaoBtnSecundario} onClick={copiarMensagem}>
+            {copiada ? "Mensagem copiada ✓" : "Copiar mensagem WhatsApp"}
+          </button>
+        )}
+        <button type="button" className={styles.avaliacaoBtnSecundario} onClick={abrirTelaAvaliacao}>
+          Abrir na Avaliação Rápida
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function RespostaEstruturada({ blocos }: { blocos: BlocoAssistente[] }) {
   const router = useRouter();
@@ -24,6 +118,7 @@ export default function RespostaEstruturada({ blocos }: { blocos: BlocoAssistent
     <section className={styles.bloco} key={`${bloco.tipo}-${indice}`}>
       <strong>{bloco.titulo}</strong>
       {bloco.tipo === "analise_aprofundada" && <RelatorioAnaliseAprofundadaView relatorio={bloco.relatorio} />}
+      {bloco.tipo === "avaliacao_rapida" && <CardAvaliacaoRapidaAssistente itens={bloco.itens} avaliacao={bloco.avaliacao} />}
       {bloco.tipo === "metricas" && <div className={styles.metricas}>{bloco.itens.map((item) => <div key={item.rotulo}><span>{item.rotulo}</span><b>{item.valor}</b></div>)}</div>}
       {bloco.tipo === "imoveis" && bloco.itens.map((item) => <button className={styles.item} type="button" key={item.id} onClick={() => abrirImovel(item.id, item.codigo)}><span><b>{item.codigo}</b> · {item.status}</span><small>{item.endereco}{item.bairro ? ` · ${item.bairro}` : ""}{item.marcoEm ? ` · ${item.marco} em ${item.marcoEm}` : ""}{item.diasSemMovimento != null ? ` · ${item.diasSemMovimento} dias` : ""}</small></button>)}
       {bloco.tipo === "agenda" && bloco.itens.map((item) => <button className={styles.item} type="button" key={item.id} onClick={() => { router.push("/agenda"); abrirModal("agenda", item.id); }}><span><b>{item.titulo}</b>{item.concluido ? " · concluido" : ""}</span><small>{item.data}{item.hora ? ` às ${item.hora}` : ""} · {item.tipo}</small>{item.automacao && <small>{item.automacao}</small>}</button>)}
