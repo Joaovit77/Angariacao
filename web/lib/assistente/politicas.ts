@@ -9,6 +9,8 @@ export type TipoAcaoOperacionalAssistente =
   | "arquivar_leads_em_lote"
   | "reativar_leads_em_lote"
   | "retirar_imovel_da_carteira"
+  | "registrar_nota_imovel"
+  | "atualizar_valor_aluguel"
   | "registrar_tentativa"
   | "criar_followup"
   | "reagendar_followup"
@@ -40,6 +42,8 @@ export const POLITICAS_ACOES_ASSISTENTE: Record<TipoAcaoOperacionalAssistente, P
   arquivar_leads_em_lote: { nivel: "high", modo: "confirmacao", reversivel: true },
   reativar_leads_em_lote: { nivel: "high", modo: "confirmacao", reversivel: true },
   retirar_imovel_da_carteira: { nivel: "high", modo: "confirmacao", reversivel: true },
+  registrar_nota_imovel: { nivel: "high", modo: "confirmacao", reversivel: false },
+  atualizar_valor_aluguel: { nivel: "high", modo: "confirmacao", reversivel: true },
   registrar_tentativa: { nivel: "high", modo: "confirmacao", reversivel: true },
   criar_followup: { nivel: "low", modo: "automatico", reversivel: true },
   reagendar_followup: { nivel: "low", modo: "automatico", reversivel: true },

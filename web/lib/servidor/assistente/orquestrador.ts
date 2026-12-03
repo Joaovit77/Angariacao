@@ -37,6 +37,8 @@ import {
   executarPreparacaoArquivamentoLeads,
   executarPreparacaoReativacaoLeads,
   executarPreparacaoRetiradaImovel,
+  executarPreparacaoNotaImovel,
+  executarPreparacaoAtualizacaoAluguel,
   executarPreparacaoStatusSemResposta,
   FERRAMENTA_ABRIR_REVISAO_FOLLOWUP_LOTE,
   FERRAMENTA_PREPARAR_CRIACAO_COMPROMISSO,
@@ -44,6 +46,8 @@ import {
   FERRAMENTA_PREPARAR_ARQUIVAMENTO_LEADS,
   FERRAMENTA_PREPARAR_REATIVACAO_LEADS,
   FERRAMENTA_PREPARAR_RETIRADA_IMOVEL,
+  FERRAMENTA_PREPARAR_NOTA_IMOVEL,
+  FERRAMENTA_PREPARAR_ATUALIZACAO_ALUGUEL,
   FERRAMENTA_PREPARAR_RASCUNHO_RESPOSTA,
   FERRAMENTA_PREPARAR_STATUS_SEM_RESPOSTA,
   prepararRevisaoFollowUpLote,
@@ -283,7 +287,58 @@ export function normalizarPedidoAssistente(valor: unknown): PedidoAssistente | n
           },
         }
       : undefined;
-    const acao = acaoVisita || acaoCompromisso || acaoStatusSemResposta || acaoArquivarLeads || acaoReativarLeads || acaoRetirarImovel || acaoTentativa;
+    const acaoNotaImovel = a
+      && a.tipo === "registrar_nota_imovel"
+      && typeof a.estado === "string"
+      && ESTADOS_ACAO.has(a.estado)
+      && UUID.test(String(a.id || ""))
+      && entidade
+      && UUID.test(String(entidade.imovelId || ""))
+      && dados
+      && typeof dados.texto === "string"
+      ? {
+          id: String(a.id),
+          tipo: "registrar_nota_imovel" as const,
+          estado: a.estado as NonNullable<PedidoAssistente["historico"][number]["acao"]>["estado"],
+          entidade: {
+            imovelId: String(entidade.imovelId),
+            codigo: String(entidade.codigo || "Sem código"),
+            endereco: String(entidade.endereco || "Endereço não informado"),
+            responsavel: String(entidade.responsavel || "Não informado"),
+          },
+          dados: {
+            notaId: String(dados.notaId || ""),
+            texto: dados.texto.slice(0, 500),
+          },
+        }
+      : undefined;
+    const acaoAtualizarAluguel = a
+      && a.tipo === "atualizar_valor_aluguel"
+      && typeof a.estado === "string"
+      && ESTADOS_ACAO.has(a.estado)
+      && UUID.test(String(a.id || ""))
+      && entidade
+      && UUID.test(String(entidade.imovelId || ""))
+      && dados
+      && typeof dados.valorNovo === "number"
+      ? {
+          id: String(a.id),
+          tipo: "atualizar_valor_aluguel" as const,
+          estado: a.estado as NonNullable<PedidoAssistente["historico"][number]["acao"]>["estado"],
+          entidade: {
+            imovelId: String(entidade.imovelId),
+            codigo: String(entidade.codigo || "Sem código"),
+            endereco: String(entidade.endereco || "Endereço não informado"),
+            responsavel: String(entidade.responsavel || "Não informado"),
+          },
+          dados: {
+            valorAnterior: typeof dados.valorAnterior === "number" ? dados.valorAnterior : null,
+            valorNovo: dados.valorNovo,
+            motivo: typeof dados.motivo === "string" ? dados.motivo.slice(0, 240) : null,
+          },
+        }
+      : undefined;
+    const acao = acaoVisita || acaoCompromisso || acaoStatusSemResposta || acaoArquivarLeads || acaoReativarLeads || acaoRetirarImovel || acaoNotaImovel || acaoAtualizarAluguel || acaoTentativa;
     return texto ? [{ papel: m.papel, texto, ...(resultados.length ? { resultados } : {}), ...(acao ? { acao } : {}) }] : [];
   });
   const sessaoId = typeof bruto.sessaoId === "string" && UUID.test(bruto.sessaoId) ? bruto.sessaoId : undefined;
@@ -553,6 +608,22 @@ export async function responderComAssistente(pedido: PedidoAssistente, supabase:
               pedido.contexto,
               pedido.sessaoId,
             )
+        : chamada.name === FERRAMENTA_PREPARAR_NOTA_IMOVEL
+          ? await executarPreparacaoNotaImovel(
+              args,
+              supabase,
+              userId,
+              pedido.contexto,
+              pedido.sessaoId,
+            )
+        : chamada.name === FERRAMENTA_PREPARAR_ATUALIZACAO_ALUGUEL
+          ? await executarPreparacaoAtualizacaoAluguel(
+              args,
+              supabase,
+              userId,
+              pedido.contexto,
+              pedido.sessaoId,
+            )
         : ehFerramentaAcompanhamento(chamada.name)
           ? await executarAcaoAcompanhamento(
               chamada.name,
@@ -588,6 +659,10 @@ export async function responderComAssistente(pedido: PedidoAssistente, supabase:
       ? `Encontrei ${acaoPendente.dados.quantidade === 1 ? "1 lead arquivado elegível" : `${acaoPendente.dados.quantidade} leads arquivados elegíveis`}. Nenhum imóvel foi reativado ainda. Revise a lista e confirme para trazê-los de volta ao Pipeline.`
       : acaoPendente.tipo === "retirar_imovel_da_carteira"
       ? `Preparei a retirada do imóvel ${acaoPendente.entidade.codigo} da carteira. Nada foi alterado ainda. Revise o motivo no card e confirme para movê-lo para Retirados.`
+      : acaoPendente.tipo === "registrar_nota_imovel"
+      ? `Preparei a nota para o imóvel ${acaoPendente.entidade.codigo}. Nada foi salvo ainda. Revise o texto no card e confirme para registrar no histórico.`
+      : acaoPendente.tipo === "atualizar_valor_aluguel"
+      ? `Preparei a atualização do aluguel do imóvel ${acaoPendente.entidade.codigo}. Nada foi alterado ainda. Revise os valores no card e confirme.`
       : acaoPendente.tipo === "agendar_visita"
       ? "Preparei a visita. Revise os dados abaixo e confirme somente se estiver tudo certo."
       : acaoPendente.tipo === "criar_compromisso"

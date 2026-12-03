@@ -182,6 +182,8 @@ describe("protocolos comerciais no Assistente", () => {
       "preparar_arquivamento_leads",
       "preparar_reativacao_leads",
       "preparar_retirada_imovel",
+      "preparar_nota_imovel",
+      "preparar_atualizacao_aluguel",
       "registrar_tentativa_contato",
       "criar_followup",
       "reagendar_followup",

@@ -98,6 +98,13 @@ export function textoResultadoConfirmacao(acao: AcaoAssistente): string {
     if (acao.tipo === "retirar_imovel_da_carteira") {
       return `✓ Imóvel retirado da carteira\n\n${acao.entidade.codigo}\nMovido para a aba Retirados e compromissos pendentes encerrados.`;
     }
+    if (acao.tipo === "registrar_nota_imovel") {
+      return `✓ Nota registrada no histórico\n\n${acao.entidade.codigo}\n${acao.dados.texto}`;
+    }
+    if (acao.tipo === "atualizar_valor_aluguel") {
+      const novo = `R$ ${Math.round(acao.dados.valorNovo).toLocaleString("pt-BR")}`;
+      return `✓ Valor de aluguel atualizado\n\n${acao.entidade.codigo}\nNovo valor: ${novo} (registrado no histórico).`;
+    }
     if (acao.tipo === "agendar_visita") return `✓ Visita agendada\n\n${acao.entidade.codigo}\n${acao.dados.data} às ${acao.dados.hora}`;
     if (acao.tipo === "registrar_tentativa") return `✓ Tentativa registrada\n\n${acao.entidade.codigo}\n${acao.dados.canal} · ${acao.dados.resultado}`;
     if (acao.tipo === "criar_followup") return `✓ Follow-up criado\n\n${acao.entidade.codigo}\n${acao.dados.data}${acao.dados.hora ? ` às ${acao.dados.hora}` : ""}`;

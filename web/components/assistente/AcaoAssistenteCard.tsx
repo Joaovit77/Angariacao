@@ -19,6 +19,8 @@ function tituloDoEstado(acao: AcaoAssistente): string {
     if (acao.tipo === "arquivar_leads_em_lote") return "Leads arquivados";
     if (acao.tipo === "reativar_leads_em_lote") return "Leads reativados";
     if (acao.tipo === "retirar_imovel_da_carteira") return "Imóvel retirado da carteira";
+    if (acao.tipo === "registrar_nota_imovel") return "Nota registrada no imóvel";
+    if (acao.tipo === "atualizar_valor_aluguel") return "Valor de aluguel atualizado";
     if (acao.tipo === "agendar_visita") return "Visita agendada";
     if (acao.tipo === "criar_compromisso") return "Compromisso criado";
     if (acao.tipo === "registrar_tentativa") return "Tentativa registrada";
@@ -164,6 +166,28 @@ export default function AcaoAssistenteCard({ acao, processando, aoConfirmar, aoC
           <div className={styles.acaoLinhaCompleta}><dt>Endereço</dt><dd>{acao.entidade.endereco}</dd></div>
           <div><dt>Motivo</dt><dd>{acao.dados.motivo}</dd></div>
           {acao.dados.observacao ? <div className={styles.acaoLinhaCompleta}><dt>Observação</dt><dd>{acao.dados.observacao}</dd></div> : null}
+          <div className={styles.acaoLinhaCompleta}><dt>Impacto</dt><dd>{acao.impacto}</dd></div>
+        </dl>
+      ) : acao.tipo === "registrar_nota_imovel" ? (
+        <dl className={styles.acaoDetalhes}>
+          <div><dt>Operação</dt><dd>{acao.operacao}</dd></div>
+          <div><dt>Imóvel</dt><dd>{acao.entidade.codigo}</dd></div>
+          <div className={styles.acaoLinhaCompleta}><dt>Nota</dt><dd>{acao.dados.texto}</dd></div>
+          <div className={styles.acaoLinhaCompleta}><dt>Impacto</dt><dd>{acao.impacto}</dd></div>
+        </dl>
+      ) : acao.tipo === "atualizar_valor_aluguel" ? (
+        <dl className={styles.acaoDetalhes}>
+          <div><dt>Operação</dt><dd>{acao.operacao}</dd></div>
+          <div><dt>Imóvel</dt><dd>{acao.entidade.codigo}</dd></div>
+          <div>
+            <dt>Valor anterior</dt>
+            <dd>{acao.dados.valorAnterior != null ? `R$ ${Math.round(acao.dados.valorAnterior).toLocaleString("pt-BR")}` : "Não informado"}</dd>
+          </div>
+          <div>
+            <dt>Novo valor</dt>
+            <dd>{`R$ ${Math.round(acao.dados.valorNovo).toLocaleString("pt-BR")}`}</dd>
+          </div>
+          {acao.dados.motivo ? <div className={styles.acaoLinhaCompleta}><dt>Motivo</dt><dd>{acao.dados.motivo}</dd></div> : null}
           <div className={styles.acaoLinhaCompleta}><dt>Impacto</dt><dd>{acao.impacto}</dd></div>
         </dl>
       ) : acao.tipo === "registrar_tentativa" ? (

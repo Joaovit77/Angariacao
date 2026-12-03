@@ -7,12 +7,15 @@ import {
   normalizarAcao,
   prepararReativacaoLeads,
   prepararRetiradaImovel,
+  prepararNotaImovel,
+  prepararAtualizacaoAluguel,
 } from "@/lib/servidor/assistente/acoes";
 import { executarFerramenta } from "@/lib/servidor/assistente/ferramentas";
 import {
   analisarImoveisEncalhados,
   montarMensagemAjustePreco,
 } from "@/lib/calculo/imoveisEncalhados";
+import { montarAbordagemAnuncioRadar } from "@/lib/calculo/abordagemRadar";
 import type { Imovel } from "@/lib/tipos";
 
 describe("Evolução do Assistente: reativar arquivados, retirar imóvel e comparáveis de mercado", () => {
@@ -636,5 +639,158 @@ describe("Evolução do Assistente: reativar arquivados, retirar imóvel e compa
       expect(res.bloco.itens[1].enderecoCompleto).toBe(true);
       expect(res.bloco.itens[1].endereco).toBe("Rua Paranaguá, 450");
     }
+  });
+
+  it("montarAbordagemAnuncioRadar monta mensagem natural com dados reais do anúncio", () => {
+    const msg = montarAbordagemAnuncioRadar(
+      {
+        tipo: "Casa",
+        quartos: 3,
+        titulo: "Casa em Londrina",
+        endereco: "Rua Alceu Segantin, 694",
+        bairro: "Jardim Guararapes",
+        preco: 2200,
+        portalRotulo: "Chaves na Mão",
+      },
+      "Imobiliária Atual",
+    );
+    expect(msg).toContain("Chaves na Mão");
+    expect(msg).toContain("casa de 3 quartos");
+    expect(msg).toContain("Rua Alceu Segantin, 694");
+    expect(msg).toContain("Imobiliária Atual");
+  });
+
+  it("consultar_metas_e_repasses consolida metas do mês e repasses pendentes sob user_id", async () => {
+    expect(CATALOGO_CAPACIDADES_ASSISTENTE.some((c) => c.id === "consultar_metas_e_repasses")).toBe(true);
+    const eqCalls: Array<[string, unknown]> = [];
+    const criarChain = (rows: unknown) => {
+      const chain = {
+        select: vi.fn().mockReturnThis(),
+        eq: (col: string, val: unknown) => { eqCalls.push([col, val]); return chain; },
+        neq: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: rows, error: null }),
+        then: (resolve: (v: { data: unknown; error: null }) => void) => resolve({ data: rows, error: null }),
+      };
+      return chain;
+    };
+
+    const supabase = {
+      from: vi.fn((tabela: string) => {
+        if (tabela === "imoveis") {
+          return criarChain([
+            { id: "imv-1", codigo: "LD-305", bairro: "Igapó", status: "Locado", valor_aluguel: 2500 },
+          ]);
+        }
+        if (tabela === "metas") {
+          return criarChain({ month_key: "2026-12", angariacoes: 10, locados: 5, comissao: 12000 });
+        }
+        if (tabela === "user_config") {
+          return criarChain({ comissao_percent: 50 });
+        }
+        if (tabela === "repasses") {
+          return criarChain([
+            {
+              id: "rep-1",
+              imovel_id: "imv-1",
+              primeiro_vencimento: "2026-12-10",
+              data_prevista: "2026-12-15",
+              status: "pendente",
+              valor_previsto: null,
+              data_recebimento: null,
+              valor_recebido: null,
+            },
+          ]);
+        }
+        return criarChain([]);
+      }),
+    } as unknown as SupabaseClient;
+
+    const res = await executarFerramenta(
+      "consultar_metas_e_repasses",
+      { mes: "2026-12", status_repasse: "pendente" },
+      supabase,
+      "user-1",
+      { rota: "/assistente", pagina: "Assistente" },
+      "Como estou na meta e nos repasses de dezembro?",
+      [],
+    );
+
+    expect(eqCalls).toContainEqual(["user_id", "user-1"]);
+    expect(res.dados).toMatchObject({
+      mes: "2026-12",
+      meta: { definida: true, angariacoesAlvo: 10, locadosAlvo: 5, comissaoAlvo: 12000 },
+      repasses: { totalPendentes: 1, totalPendentesNoMes: 1, valorPendenteEstimado: 1250 },
+    });
+    expect(res.bloco?.tipo).toBe("metricas");
+  });
+
+  it("prepara e normaliza registrar_nota_imovel e atualizar_valor_aluguel com confirmação obrigatória", async () => {
+    expect(POLITICAS_ACOES_ASSISTENTE.registrar_nota_imovel).toMatchObject({ modo: "confirmacao" });
+    expect(POLITICAS_ACOES_ASSISTENTE.atualizar_valor_aluguel).toMatchObject({ modo: "confirmacao" });
+
+    const sessaoId = "33333333-3333-4333-8333-333333333333";
+    const imovelId = "11111111-1111-4111-8111-111111111111";
+
+    const notaBruta = {
+      id: "66666666-6666-4666-8666-666666666666",
+      tipo: "registrar_nota_imovel",
+      estado: "ready_for_confirmation",
+      expiraEm: "2026-12-03T12:00:00Z",
+      entidade: { imovelId, codigo: "LD-211", endereco: "Rua A, 10", responsavel: "João" },
+      dados: { notaId: "assistente:1", texto: "Proprietário só atende após 17h" },
+    };
+    const notaNorm = normalizarAcao(notaBruta);
+    expect(notaNorm?.tipo).toBe("registrar_nota_imovel");
+    expect(notaNorm?.requerConfirmacao).toBe(true);
+    const notaConcluida = normalizarAcao({ ...notaBruta, estado: "succeeded", resultado: { imovelId, notaId: "assistente:1" } });
+    expect(notaConcluida && textoResultadoConfirmacao(notaConcluida)).toContain("Nota registrada no histórico");
+
+    const aluguelBruto = {
+      id: "77777777-7777-4777-8777-777777777777",
+      tipo: "atualizar_valor_aluguel",
+      estado: "ready_for_confirmation",
+      expiraEm: "2026-12-03T12:00:00Z",
+      entidade: { imovelId, codigo: "LD-361", endereco: "Rua B, 20", responsavel: "João" },
+      dados: { valorAnterior: 3850, valorNovo: 2900, motivo: "Ajuste ao mercado" },
+    };
+    const aluguelNorm = normalizarAcao(aluguelBruto);
+    expect(aluguelNorm?.tipo).toBe("atualizar_valor_aluguel");
+    expect(aluguelNorm?.requerConfirmacao).toBe(true);
+    const aluguelConcluido = normalizarAcao({
+      ...aluguelBruto,
+      estado: "succeeded",
+      resultado: { imovelId, valorAnterior: 3850, valorNovo: 2900 },
+    });
+    expect(aluguelConcluido && textoResultadoConfirmacao(aluguelConcluido)).toContain("Valor de aluguel atualizado");
+
+    const rpcNota = vi.fn().mockResolvedValue({ data: { ok: true, acao: notaBruta }, error: null });
+    const resNota = await prepararNotaImovel({ rpc: rpcNota } as unknown as SupabaseClient, {
+      sessaoId,
+      imovelId,
+      texto: "Proprietário só atende após 17h",
+    });
+    expect(resNota.ok).toBe(true);
+    expect(rpcNota).toHaveBeenCalledWith("preparar_acao_assistente_registrar_nota", {
+      p_sessao_id: sessaoId,
+      p_imovel_id: imovelId,
+      p_texto: "Proprietário só atende após 17h",
+    });
+
+    const rpcAluguel = vi.fn().mockResolvedValue({ data: { ok: true, acao: aluguelBruto }, error: null });
+    const resAluguel = await prepararAtualizacaoAluguel({ rpc: rpcAluguel } as unknown as SupabaseClient, {
+      sessaoId,
+      imovelId,
+      valorAluguel: 2900,
+      motivo: "Ajuste ao mercado",
+    });
+    expect(resAluguel.ok).toBe(true);
+    expect(rpcAluguel).toHaveBeenCalledWith("preparar_acao_assistente_atualizar_aluguel", {
+      p_sessao_id: sessaoId,
+      p_imovel_id: imovelId,
+      p_valor_aluguel: 2900,
+      p_motivo: "Ajuste ao mercado",
+    });
   });
 });

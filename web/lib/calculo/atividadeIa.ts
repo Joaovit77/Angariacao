@@ -227,6 +227,18 @@ const APRESENTACOES: Record<string, ApresentacaoAtividade> = {
     interpretacao: "Preparar ou executar a retirada conforme a confirmação do usuário.",
     icone: "imoveis",
   },
+  registrar_nota_imovel: {
+    titulo: "Registro de nota no imóvel",
+    pedido: "Foi solicitado registrar uma nota no histórico de um imóvel.",
+    interpretacao: "Preparar ou gravar a nota no histórico após confirmação do usuário.",
+    icone: "imoveis",
+  },
+  atualizar_valor_aluguel: {
+    titulo: "Atualização de valor de aluguel",
+    pedido: "Foi solicitada a atualização do valor de aluguel de um imóvel.",
+    interpretacao: "Preparar ou executar a alteração de valor com registro no histórico após confirmação.",
+    icone: "imoveis",
+  },
   registrar_tentativa: {
     titulo: "Tentativa de contato",
     pedido: "Foi solicitado o registro de uma tentativa de contato.",
@@ -385,6 +397,18 @@ const TITULOS_ACOES: Record<string, TitulosAcao> = {
     executada: "Imóvel retirado da carteira pelo Assistente",
     cancelada: "Retirada da carteira cancelada",
     bloqueada: "Retirada da carteira não executada",
+  },
+  registrar_nota_imovel: {
+    preparada: "Nota no imóvel preparada",
+    executada: "Nota registrada no imóvel pelo Assistente",
+    cancelada: "Registro de nota cancelado",
+    bloqueada: "Registro de nota não executado",
+  },
+  atualizar_valor_aluguel: {
+    preparada: "Atualização de aluguel preparada",
+    executada: "Valor de aluguel atualizado pelo Assistente",
+    cancelada: "Atualização de aluguel cancelada",
+    bloqueada: "Atualização de aluguel não executada",
   },
   registrar_tentativa: {
     preparada: "Tentativa de contato preparada",

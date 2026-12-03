@@ -69,6 +69,8 @@ function registrarAcao(
   const agendaId = ehLoteImoveis
     || acao.tipo === "registrar_tentativa"
     || acao.tipo === "retirar_imovel_da_carteira"
+    || acao.tipo === "registrar_nota_imovel"
+    || acao.tipo === "atualizar_valor_aluguel"
     ? null
     : acao.resultado?.agendaId;
   registrarEvento({
@@ -192,7 +194,7 @@ export async function POST(request: Request) {
     if (sucesso && resultado.acao.tipo === "retirar_imovel_da_carteira" && resultado.acao.resultado?.imovelId && !resultado.repetida) {
       removerEventosEncerradosDepois(auth.user.id, [resultado.acao.resultado.imovelId]);
     }
-    if (sucesso && resultado.acao.tipo !== "alterar_status_sem_resposta_em_lote" && resultado.acao.tipo !== "arquivar_leads_em_lote" && resultado.acao.tipo !== "reativar_leads_em_lote" && resultado.acao.tipo !== "retirar_imovel_da_carteira" && resultado.acao.tipo !== "registrar_tentativa" && resultado.acao.resultado?.agendaId && !resultado.repetida) {
+    if (sucesso && resultado.acao.tipo !== "alterar_status_sem_resposta_em_lote" && resultado.acao.tipo !== "arquivar_leads_em_lote" && resultado.acao.tipo !== "reativar_leads_em_lote" && resultado.acao.tipo !== "retirar_imovel_da_carteira" && resultado.acao.tipo !== "registrar_nota_imovel" && resultado.acao.tipo !== "atualizar_valor_aluguel" && resultado.acao.tipo !== "registrar_tentativa" && resultado.acao.resultado?.agendaId && !resultado.repetida) {
       espelharCompromissoDepois(auth.user.id, resultado.acao.resultado.agendaId);
     }
     return respostaAcao(textoResultadoConfirmacao(resultado.acao), resultado.acao);
@@ -235,7 +237,7 @@ export async function POST(request: Request) {
     if (sucesso && resultado.acao.tipo === "retirar_imovel_da_carteira" && resultado.acao.resultado?.imovelId && !resultado.repetida) {
       removerEventosEncerradosDepois(auth.user.id, [resultado.acao.resultado.imovelId]);
     }
-    if (sucesso && resultado.acao.tipo !== "alterar_status_sem_resposta_em_lote" && resultado.acao.tipo !== "arquivar_leads_em_lote" && resultado.acao.tipo !== "reativar_leads_em_lote" && resultado.acao.tipo !== "retirar_imovel_da_carteira" && resultado.acao.tipo !== "registrar_tentativa" && resultado.acao.resultado?.agendaId && !resultado.repetida) {
+    if (sucesso && resultado.acao.tipo !== "alterar_status_sem_resposta_em_lote" && resultado.acao.tipo !== "arquivar_leads_em_lote" && resultado.acao.tipo !== "reativar_leads_em_lote" && resultado.acao.tipo !== "retirar_imovel_da_carteira" && resultado.acao.tipo !== "registrar_nota_imovel" && resultado.acao.tipo !== "atualizar_valor_aluguel" && resultado.acao.tipo !== "registrar_tentativa" && resultado.acao.resultado?.agendaId && !resultado.repetida) {
       espelharCompromissoDepois(auth.user.id, resultado.acao.resultado.agendaId);
     }
     return respostaAcao(textoResultadoConfirmacao(resultado.acao), resultado.acao);
@@ -252,7 +254,7 @@ export async function POST(request: Request) {
       registrarAcao(auth.user.id, "ia-assistente-acao-preparada", acao, "sugerido", "aguardando-confirmacao");
     } else if (acao?.estado === "succeeded") {
       registrarAcao(auth.user.id, "ia-assistente-acao-executada", acao, "respondido", acao.motivo.codigo);
-      if (acao.tipo !== "alterar_status_sem_resposta_em_lote" && acao.tipo !== "arquivar_leads_em_lote" && acao.tipo !== "reativar_leads_em_lote" && acao.tipo !== "retirar_imovel_da_carteira" && acao.tipo !== "registrar_tentativa" && acao.resultado?.agendaId) {
+      if (acao.tipo !== "alterar_status_sem_resposta_em_lote" && acao.tipo !== "arquivar_leads_em_lote" && acao.tipo !== "reativar_leads_em_lote" && acao.tipo !== "retirar_imovel_da_carteira" && acao.tipo !== "registrar_nota_imovel" && acao.tipo !== "atualizar_valor_aluguel" && acao.tipo !== "registrar_tentativa" && acao.resultado?.agendaId) {
         espelharCompromissoDepois(auth.user.id, acao.resultado.agendaId);
       }
     }

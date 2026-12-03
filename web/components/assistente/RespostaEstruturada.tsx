@@ -10,6 +10,10 @@ import type {
 import { blocosComItens } from "@/lib/assistente/historico";
 import { useSessao } from "@/components/SessaoProvider";
 import { registrarAvaliacao } from "@/lib/persistencia/avaliacoes";
+import { montarAbordagemAnuncioRadar } from "@/lib/calculo/abordagemRadar";
+import { textoParaPreCadastro, type AnuncioCentralAngariacao } from "@/lib/calculo/centralAngariacao";
+import { ORIGEM_GARIMPO_SITE } from "@/lib/constantes";
+import { useAppStore } from "@/lib/store";
 import { toast } from "@/lib/toast";
 import { usePipelineUi } from "@/lib/uiPipeline";
 import { useUiModal } from "@/lib/uiModal";
@@ -117,7 +121,10 @@ function urlExternaSegura(url: string): string | null {
 
 function CardAnuncioRadarAssistente({ item }: { item: ItemAnuncioRadarAssistente }) {
   const router = useRouter();
+  const abrirPreCadastro = useUiModal((s) => s.abrirPreCadastro);
+  const empresa = useAppStore((s) => s.config.empresa);
   const [fotoFalhou, setFotoFalhou] = useState(false);
+  const [abordagemCopiada, setAbordagemCopiada] = useState(false);
   const href = urlExternaSegura(item.url);
   const urlImagemSegura = item.imagem ? urlExternaSegura(item.imagem) : null;
   const srcFoto = urlImagemSegura && !fotoFalhou
@@ -132,6 +139,43 @@ function CardAnuncioRadarAssistente({ item }: { item: ItemAnuncioRadarAssistente
     item.bairro,
     dataCurta ? `Radar ${dataCurta}` : null,
   ].filter(Boolean).join(" · ");
+
+  function levarParaPipeline() {
+    const anuncioBase: AnuncioCentralAngariacao = {
+      idExterno: item.id,
+      portal: item.portal as AnuncioCentralAngariacao["portal"],
+      titulo: item.titulo,
+      descricao: item.descricao ?? null,
+      preco: item.preco,
+      endereco: item.endereco,
+      bairro: item.bairro,
+      cidade: item.cidade ?? null,
+      estado: item.estado ?? null,
+      url: item.url,
+      anunciante: item.diretoProprietario ? "proprietario" : "incerto",
+    };
+    abrirPreCadastro({
+      endereco: item.endereco || "",
+      bairro: item.bairro || "",
+      cidade: item.cidade || "",
+      estado: item.estado || "",
+      origemImovel: item.portal === "olx" ? "OLX / Canal Pro" : ORIGEM_GARIMPO_SITE,
+      valorAluguel: item.preco,
+      textoAnuncio: textoParaPreCadastro(anuncioBase),
+    });
+  }
+
+  async function copiarAbordagem() {
+    const msg = montarAbordagemAnuncioRadar(item, empresa);
+    try {
+      await navigator.clipboard.writeText(msg);
+      setAbordagemCopiada(true);
+      toast("Mensagem de abordagem copiada para o WhatsApp.", "success");
+      setTimeout(() => setAbordagemCopiada(false), 2500);
+    } catch {
+      toast("Não foi possível copiar a mensagem automaticamente.", "error");
+    }
+  }
 
   return (
     <div className={srcFoto ? `${styles.radarItem} ${styles.radarItemComFoto}` : styles.radarItem}>
@@ -185,6 +229,20 @@ function CardAnuncioRadarAssistente({ item }: { item: ItemAnuncioRadarAssistente
               Abrir anúncio ↗
             </a>
           )}
+          <button
+            type="button"
+            className={styles.radarBtnSecundario}
+            onClick={levarParaPipeline}
+          >
+            + Levar pro Pipeline
+          </button>
+          <button
+            type="button"
+            className={styles.radarBtnSecundario}
+            onClick={copiarAbordagem}
+          >
+            {abordagemCopiada ? "Abordagem copiada ✓" : "Copiar abordagem"}
+          </button>
           <button
             type="button"
             className={styles.radarBtnSecundario}

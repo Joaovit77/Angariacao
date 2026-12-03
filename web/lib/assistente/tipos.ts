@@ -166,6 +166,36 @@ export interface AcaoRetirarImovelAssistente extends BaseAcaoAssistente {
   };
 }
 
+export interface AcaoRegistrarNotaImovelAssistente extends BaseAcaoAssistente {
+  tipo: "registrar_nota_imovel";
+  operacao: "Registrar nota no imóvel";
+  entidade: EntidadeAcompanhamentoAssistente;
+  dados: {
+    notaId: string;
+    texto: string;
+  };
+  resultado?: {
+    imovelId: string;
+    notaId: string;
+  };
+}
+
+export interface AcaoAtualizarValorAluguelAssistente extends BaseAcaoAssistente {
+  tipo: "atualizar_valor_aluguel";
+  operacao: "Atualizar valor de aluguel";
+  entidade: EntidadeAcompanhamentoAssistente;
+  dados: {
+    valorAnterior: number | null;
+    valorNovo: number;
+    motivo: string | null;
+  };
+  resultado?: {
+    imovelId: string;
+    valorAnterior: number | null;
+    valorNovo: number;
+  };
+}
+
 export interface EntidadeAcompanhamentoAssistente {
   imovelId: string;
   codigo: string;
@@ -234,6 +264,8 @@ export type AcaoAssistente =
   | AcaoArquivarLeadsAssistente
   | AcaoReativarLeadsAssistente
   | AcaoRetirarImovelAssistente
+  | AcaoRegistrarNotaImovelAssistente
+  | AcaoAtualizarValorAluguelAssistente
   | AcaoRegistrarTentativaAssistente
   | AcaoCriarFollowUpAssistente
   | AcaoReagendarFollowUpAssistente
@@ -330,8 +362,12 @@ export interface ItemAnuncioRadarAssistente {
   portal: string;
   portalRotulo: string;
   titulo: string;
+  descricao?: string | null;
+  tipo?: string | null;
   endereco: string | null;
   bairro: string | null;
+  cidade?: string | null;
+  estado?: string | null;
   preco: number | null;
   quartos: number | null;
   areaM2: number | null;

@@ -22,6 +22,7 @@ import { compactarBlocosParaHistorico } from "@/lib/assistente/historico";
 import type { AcaoAssistente, ContextoAssistente, ItemHistoricoAssistente, MensagemAssistente } from "@/lib/assistente/tipos";
 import { rascunharResposta } from "@/lib/ia";
 import { aplicarEncerramentoAgendaLocal, MOTIVO_AGENDA_IMOVEL_ARQUIVADO, MOTIVO_AGENDA_IMOVEL_RETIRADO } from "@/lib/calculo/agenda";
+import { recarregarEstado } from "@/lib/mutacoes";
 import { useAppStore } from "@/lib/store";
 import { useUiModal } from "@/lib/uiModal";
 
@@ -109,6 +110,23 @@ function sincronizarAgendaDaAcao(acao: AcaoAssistente | undefined): void {
     if (novaAgenda !== agenda) setAgenda(novaAgenda);
     return;
   }
+  if (acao.tipo === "registrar_nota_imovel") {
+    if (acao.estado !== "succeeded" || !acao.resultado?.imovelId) return;
+    void recarregarEstado();
+    return;
+  }
+  if (acao.tipo === "atualizar_valor_aluguel") {
+    if (acao.estado !== "succeeded" || !acao.resultado?.imovelId) return;
+    const imovelId = acao.resultado.imovelId;
+    const { imoveis, setImoveis } = useAppStore.getState();
+    setImoveis(
+      imoveis.map((item) =>
+        item.id === imovelId ? { ...item, valorAluguel: acao.dados.valorNovo } : item,
+      ),
+    );
+    void recarregarEstado();
+    return;
+  }
   if (acao.tipo === "alterar_status_sem_resposta_em_lote" || acao.tipo === "registrar_tentativa") return;
   if (acao.estado !== "succeeded" || !acao.resultado?.agendaId) return;
   const { agenda, setAgenda } = useAppStore.getState();
@@ -178,6 +196,12 @@ function acaoParaHistorico(
     } as NonNullable<ItemHistoricoAssistente["acao"]>;
   }
   if (acao.tipo === "retirar_imovel_da_carteira") {
+    return { id: acao.id, tipo: acao.tipo, estado: acao.estado, entidade: acao.entidade, dados: acao.dados };
+  }
+  if (acao.tipo === "registrar_nota_imovel") {
+    return { id: acao.id, tipo: acao.tipo, estado: acao.estado, entidade: acao.entidade, dados: acao.dados };
+  }
+  if (acao.tipo === "atualizar_valor_aluguel") {
     return { id: acao.id, tipo: acao.tipo, estado: acao.estado, entidade: acao.entidade, dados: acao.dados };
   }
   if (acao.tipo === "agendar_visita") {

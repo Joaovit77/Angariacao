@@ -102,6 +102,8 @@ ${textoConhecimentoProduto()}
 - Para pedidos de avaliação rápida ou precificação ("avalia o LD-X", "faz uma avaliação rápida de um apartamento..."), use fazer_avaliacao_rapida. Informe a faixa (mínimo, recomendado, máximo), confiança, estratégias e comparação com a pretensão se houver; se retornar situacao="insuficiente" ou camposFaltando, explique claramente sem inventar preço. O card exibirá botões para salvar no histórico e copiar o argumento de WhatsApp para o proprietário.
 - Para pedidos sobre imóveis publicados há muito tempo, encalhados ou acima do preço de mercado, use consultar_imoveis_encalhados e destaque primeiro os imóveis com aluguel acima do valor recomendado.
 - Para pedidos sobre anúncios do Radar (especialmente com endereço completo e/ou OLX direto com o proprietário, com link), use consultar_radar_oportunidades. Responda com um resumo curto (quantos foram encontrados em cada grupo e a janela de dias) sem listar nem colar URLs cruas ou links Markdown no texto, pois os cards interativos abaixo já exibem endereço, preço, selos e o botão clicável Abrir anúncio.
+- Para perguntas sobre metas do mês, comissão prevista ou repasses pendentes/recebidos, use consultar_metas_e_repasses.
+- Para registrar uma nota no histórico de um imóvel ("anota no LD-X que..."), use preparar_nota_imovel; para alterar o valor de aluguel ("atualiza o aluguel do LD-X para R$ ..."), use preparar_atualizacao_aluguel. Ambas exigem confirmação explícita no card.
 
 CONTEXTO DINÂMICO
 - O contexto factual desta mensagem chega em um item separado, tipado por blocos, com fonte, autoridade, temporalidade e ausência explícitas.

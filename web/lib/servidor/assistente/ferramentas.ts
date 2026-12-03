@@ -350,6 +350,25 @@ export const DEFINICOES_FERRAMENTAS = [
       additionalProperties: false,
     },
   },
+  {
+    type: "function" as const,
+    name: "consultar_metas_e_repasses",
+    description: "Consulta o progresso das metas do mes (angariacoes, locacoes e comissao) e a lista de repasses de angariacao (pendentes, previstos no mes e recebidos) da conta do usuario.",
+    strict: true,
+    parameters: {
+      type: "object",
+      properties: {
+        mes: { type: ["string", "null"], description: "Mes de referencia no formato YYYY-MM, ou null para o mes atual." },
+        status_repasse: {
+          type: ["string", "null"],
+          enum: ["todos", "pendente", "recebido", null],
+          description: "Filtro de status dos repasses listados (padrao todos).",
+        },
+      },
+      required: ["mes", "status_repasse"],
+      additionalProperties: false,
+    },
+  },
 ] as const;
 
 interface ResultadoFerramenta {
@@ -1509,8 +1528,12 @@ export async function executarFerramenta(
           portal: row.portal,
           portalRotulo: rotuloPortal(row.portal as AnuncioCentralAngariacao["portal"]),
           titulo: String(dados.titulo || "Anúncio sem título").trim(),
+          descricao: typeof dados.descricao === "string" && dados.descricao.trim() ? dados.descricao.trim().slice(0, 400) : null,
+          tipo: typeof dados.tipo === "string" && dados.tipo.trim() ? dados.tipo.trim() : null,
           endereco: enderecoAnuncio,
           bairro: bairroAnuncio,
+          cidade: typeof dados.cidade === "string" && dados.cidade.trim() ? dados.cidade.trim() : null,
+          estado: typeof dados.estado === "string" && dados.estado.trim() ? dados.estado.trim() : null,
           preco: precoNum,
           quartos: quartosNum,
           areaM2: areaNum,
@@ -1575,6 +1598,151 @@ export async function executarFerramenta(
             itens,
           }
         : undefined,
+    };
+  }
+
+  if (nome === "consultar_metas_e_repasses") {
+    const mesInformado = texto(args.mes);
+    const mes = mesInformado && /^\d{4}-\d{2}$/.test(mesInformado) ? mesInformado : currentMonthKey();
+    const statusRepasse =
+      args.status_repasse === "pendente" || args.status_repasse === "recebido"
+        ? args.status_repasse
+        : "todos";
+
+    const [rowsImoveis, metaRes, configRes, repassesRes] = await Promise.all([
+      todosImoveis(supabase, userId, cache),
+      supabase
+        .from("metas")
+        .select("month_key,angariacoes,locados,comissao,faturamento")
+        .eq("user_id", userId)
+        .eq("month_key", mes)
+        .maybeSingle(),
+      supabase
+        .from("user_config")
+        .select("comissao_percent")
+        .eq("user_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("repasses")
+        .select("id,imovel_id,primeiro_vencimento,data_prevista,status,valor_previsto,data_recebimento,valor_recebido")
+        .eq("user_id", userId)
+        .neq("status", "cancelado")
+        .order("data_prevista", { ascending: true })
+        .limit(100),
+    ]);
+
+    if (metaRes.error) throw new Error(`Falha ao consultar metas: ${metaRes.error.message}`);
+    if (configRes.error) throw new Error(`Falha ao consultar configuracao: ${configRes.error.message}`);
+    if (repassesRes.error) throw new Error(`Falha ao consultar repasses: ${repassesRes.error.message}`);
+
+    const imoveis = rowsImoveis.map(fromDbImovel);
+    const imovelPorId = new Map(imoveis.map((i) => [i.id, i]));
+    const comissaoPercent = Number(configRes.data?.comissao_percent) || 0;
+    const kpis = kpisDashboard(imoveis, comissaoPercent);
+
+    const metaRow = metaRes.data as {
+      angariacoes: number | null;
+      locados: number | null;
+      comissao: number | string | null;
+      faturamento: number | string | null;
+    } | null;
+
+    const angariacoesAlvo = Number(metaRow?.angariacoes) || 0;
+    const locadosAlvo = Number(metaRow?.locados) || 0;
+    const comissaoAlvo = Number(metaRow?.comissao) || 0;
+    const metaDefinida = angariacoesAlvo > 0 || locadosAlvo > 0 || comissaoAlvo > 0;
+
+    const linhasRepasses = (repassesRes.data || []) as Array<{
+      id: string;
+      imovel_id: string;
+      primeiro_vencimento: string;
+      data_prevista: string;
+      status: "pendente" | "recebido";
+      valor_previsto: number | string | null;
+      data_recebimento: string | null;
+      valor_recebido: number | string | null;
+    }>;
+
+    const estimativaComissao = (imovelId: string, valorSalvo: number | string | null): number | null => {
+      const salvo = valorSalvo == null ? null : Number(valorSalvo);
+      if (salvo != null && Number.isFinite(salvo) && salvo > 0) return salvo;
+      const imv = imovelPorId.get(imovelId);
+      if (imv?.valorAluguel && comissaoPercent > 0) {
+        return Math.round(Number(imv.valorAluguel) * (comissaoPercent / 100));
+      }
+      return null;
+    };
+
+    const todosRepasses = linhasRepasses.map((r) => {
+      const imv = imovelPorId.get(r.imovel_id);
+      return {
+        id: r.id,
+        codigo: imv?.codigo || "Sem código",
+        bairro: imv?.bairro || "",
+        primeiroVencimento: r.primeiro_vencimento,
+        dataPrevista: r.data_prevista,
+        status: r.status,
+        valorPrevisto: estimativaComissao(r.imovel_id, r.valor_previsto),
+        dataRecebimento: r.data_recebimento,
+        valorRecebido: r.valor_recebido == null ? null : Number(r.valor_recebido),
+      };
+    });
+
+    const pendentes = todosRepasses.filter((r) => r.status === "pendente");
+    const pendentesNoMes = pendentes.filter((r) => r.dataPrevista.startsWith(mes));
+    const recebidosNoMes = todosRepasses.filter(
+      (r) => r.status === "recebido" && (r.dataRecebimento || r.dataPrevista).startsWith(mes),
+    );
+    const filtrados = statusRepasse === "todos"
+      ? todosRepasses
+      : todosRepasses.filter((r) => r.status === statusRepasse);
+
+    const somaPendente = pendentes.reduce((acc, r) => acc + (r.valorPrevisto || 0), 0);
+    const somaRecebidoMes = recebidosNoMes.reduce((acc, r) => acc + (r.valorRecebido ?? r.valorPrevisto ?? 0), 0);
+    const fmt = (n: number) => `R$ ${Math.round(n).toLocaleString("pt-BR")}`;
+
+    return {
+      dados: {
+        mes,
+        meta: {
+          definida: metaDefinida,
+          angariacoesAlvo,
+          angariacoesRealizadasMesAtual: kpis.angariacoesThisMonth,
+          locadosAlvo,
+          locadosRealizadosMesAtual: kpis.locadosThisMonth,
+          comissaoAlvo,
+        },
+        repasses: {
+          totalPendentes: pendentes.length,
+          totalPendentesNoMes: pendentesNoMes.length,
+          totalRecebidosNoMes: recebidosNoMes.length,
+          valorPendenteEstimado: somaPendente,
+          valorRecebidoNoMes: somaRecebidoMes,
+          itens: filtrados.slice(0, 20),
+        },
+      },
+      bloco: {
+        tipo: "metricas",
+        titulo: `Metas e Repasses (${mes})`,
+        itens: [
+          {
+            rotulo: "Angariações no mês",
+            valor: angariacoesAlvo > 0 ? `${kpis.angariacoesThisMonth} / ${angariacoesAlvo}` : String(kpis.angariacoesThisMonth),
+          },
+          {
+            rotulo: "Locações no mês",
+            valor: locadosAlvo > 0 ? `${kpis.locadosThisMonth} / ${locadosAlvo}` : String(kpis.locadosThisMonth),
+          },
+          {
+            rotulo: "Repasses pendentes",
+            valor: somaPendente > 0 ? `${pendentes.length} (${fmt(somaPendente)})` : String(pendentes.length),
+          },
+          {
+            rotulo: "Recebido no mês",
+            valor: somaRecebidoMes > 0 ? `${recebidosNoMes.length} (${fmt(somaRecebidoMes)})` : String(recebidosNoMes.length),
+          },
+        ],
+      },
     };
   }
 

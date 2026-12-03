@@ -25,6 +25,8 @@ export const FERRAMENTA_PREPARAR_STATUS_SEM_RESPOSTA = "preparar_alteracao_statu
 export const FERRAMENTA_PREPARAR_ARQUIVAMENTO_LEADS = "preparar_arquivamento_leads";
 export const FERRAMENTA_PREPARAR_REATIVACAO_LEADS = "preparar_reativacao_leads";
 export const FERRAMENTA_PREPARAR_RETIRADA_IMOVEL = "preparar_retirada_imovel";
+export const FERRAMENTA_PREPARAR_NOTA_IMOVEL = "preparar_nota_imovel";
+export const FERRAMENTA_PREPARAR_ATUALIZACAO_ALUGUEL = "preparar_atualizacao_aluguel";
 export const FERRAMENTA_REGISTRAR_TENTATIVA = "registrar_tentativa_contato";
 export const FERRAMENTA_CRIAR_FOLLOWUP = "criar_followup";
 export const FERRAMENTA_REAGENDAR_FOLLOWUP = "reagendar_followup";
@@ -178,6 +180,41 @@ export const DEFINICAO_FERRAMENTA_PREPARAR_RETIRADA_IMOVEL = {
   },
 } as const;
 
+export const DEFINICAO_FERRAMENTA_PREPARAR_NOTA_IMOVEL = {
+  type: "function" as const,
+  name: FERRAMENTA_PREPARAR_NOTA_IMOVEL,
+  description: "Prepara, sem executar, o registro de uma nota datada no historico de um imovel da carteira do usuario. Exige codigo ou ID do imovel e o texto da nota. Nunca executa sem confirmacao explicita.",
+  strict: true,
+  parameters: {
+    type: "object",
+    properties: {
+      imovel_codigo: { type: ["string", "null"], description: "Codigo visivel exato do imovel (ex.: LD-211), ou null." },
+      imovel_id: { type: ["string", "null"], description: "ID interno do imovel, ou null." },
+      texto: { type: "string", description: "Texto objetivo da nota a ser salva no historico (ate 500 caracteres)." },
+    },
+    required: ["imovel_codigo", "imovel_id", "texto"],
+    additionalProperties: false,
+  },
+} as const;
+
+export const DEFINICAO_FERRAMENTA_PREPARAR_ATUALIZACAO_ALUGUEL = {
+  type: "function" as const,
+  name: FERRAMENTA_PREPARAR_ATUALIZACAO_ALUGUEL,
+  description: "Prepara, sem executar, a atualizacao do valor de aluguel de um imovel da carteira do usuario (tambem registra nota de auditoria com valor anterior e novo). Exige codigo ou ID do imovel e novo valor em reais. Nunca executa sem confirmacao explicita.",
+  strict: true,
+  parameters: {
+    type: "object",
+    properties: {
+      imovel_codigo: { type: ["string", "null"], description: "Codigo visivel exato do imovel (ex.: LD-361), ou null." },
+      imovel_id: { type: ["string", "null"], description: "ID interno do imovel, ou null." },
+      valor_aluguel: { type: "number", description: "Novo valor de aluguel mensal em reais (ex.: 2900)." },
+      motivo: { type: ["string", "null"], description: "Motivo breve do ajuste (opcional), ou null." },
+    },
+    required: ["imovel_codigo", "imovel_id", "valor_aluguel", "motivo"],
+    additionalProperties: false,
+  },
+} as const;
+
 const PARAMETROS_IMOVEL = {
   imovel_codigo: { type: ["string", "null"], description: "Código visível exato do imóvel." },
   imovel_id: { type: ["string", "null"], description: "ID interno somente quando veio do contexto ou de uma ferramenta." },
@@ -263,6 +300,8 @@ export const DEFINICOES_FERRAMENTAS_ACOES = [
   DEFINICAO_FERRAMENTA_PREPARAR_ARQUIVAMENTO_LEADS,
   DEFINICAO_FERRAMENTA_PREPARAR_REATIVACAO_LEADS,
   DEFINICAO_FERRAMENTA_PREPARAR_RETIRADA_IMOVEL,
+  DEFINICAO_FERRAMENTA_PREPARAR_NOTA_IMOVEL,
+  DEFINICAO_FERRAMENTA_PREPARAR_ATUALIZACAO_ALUGUEL,
   DEFINICAO_FERRAMENTA_REGISTRAR_TENTATIVA,
   DEFINICAO_FERRAMENTA_CRIAR_FOLLOWUP,
   DEFINICAO_FERRAMENTA_REAGENDAR_FOLLOWUP,
@@ -578,6 +617,63 @@ export function normalizarAcao(valor: unknown): AcaoAssistente | null {
               imovelId: texto(resultado.imovelId),
               retiradoEm: texto(resultado.retiradoEm),
               motivo: texto(resultado.motivo) || motivo,
+            },
+          }
+        : {}),
+    };
+  }
+
+  if (acao.tipo === "registrar_nota_imovel") {
+    const imovelId = texto(entidade.imovelId);
+    const textoNota = texto(dados.texto);
+    if (!UUID.test(imovelId) || !textoNota) return null;
+    return {
+      ...baseDaAcao(acao, "registrar_nota_imovel", estado),
+      operacao: "Registrar nota no imóvel",
+      impacto: texto(acao.impacto) || "Uma nota real será adicionada ao histórico do imóvel após confirmação.",
+      entidade: {
+        imovelId,
+        codigo: texto(entidade.codigo) || "Sem código",
+        endereco: texto(entidade.endereco) || "Endereço não informado",
+        responsavel: texto(entidade.responsavel) || "Não informado",
+      },
+      dados: {
+        notaId: texto(dados.notaId),
+        texto: textoNota,
+      },
+      ...(resultado && UUID.test(texto(resultado.imovelId))
+        ? { resultado: { imovelId: texto(resultado.imovelId), notaId: texto(resultado.notaId) } }
+        : {}),
+    };
+  }
+
+  if (acao.tipo === "atualizar_valor_aluguel") {
+    const imovelId = texto(entidade.imovelId);
+    const valorNovo = Number(dados.valorNovo);
+    if (!UUID.test(imovelId) || !Number.isFinite(valorNovo) || valorNovo <= 0) return null;
+    const valorAnteriorBruto = dados.valorAnterior == null ? null : Number(dados.valorAnterior);
+    const valorAnterior = valorAnteriorBruto != null && Number.isFinite(valorAnteriorBruto) ? valorAnteriorBruto : null;
+    return {
+      ...baseDaAcao(acao, "atualizar_valor_aluguel", estado),
+      operacao: "Atualizar valor de aluguel",
+      impacto: texto(acao.impacto) || "O valor de aluguel do imóvel será atualizado e a alteração ficará registrada no histórico.",
+      entidade: {
+        imovelId,
+        codigo: texto(entidade.codigo) || "Sem código",
+        endereco: texto(entidade.endereco) || "Endereço não informado",
+        responsavel: texto(entidade.responsavel) || "Não informado",
+      },
+      dados: {
+        valorAnterior,
+        valorNovo,
+        motivo: texto(dados.motivo) || null,
+      },
+      ...(resultado && UUID.test(texto(resultado.imovelId))
+        ? {
+            resultado: {
+              imovelId: texto(resultado.imovelId),
+              valorAnterior: resultado.valorAnterior == null ? null : Number(resultado.valorAnterior),
+              valorNovo: Number(resultado.valorNovo),
             },
           }
         : {}),
@@ -1171,6 +1267,125 @@ export async function executarPreparacaoRetiradaImovel(
       imovel: resultado.acao.entidade.codigo,
       motivo: resultado.acao.dados.motivo,
       observacao: resultado.acao.dados.observacao,
+      exigeConfirmacao: true,
+      executada: false,
+    },
+    acao: resultado.acao,
+  };
+}
+
+export async function prepararNotaImovel(
+  supabase: SupabaseClient,
+  parametros: { sessaoId: string; imovelId: string; texto: string },
+): Promise<ResultadoOperacaoAcao> {
+  if (!UUID.test(parametros.sessaoId)) {
+    return { ok: false, erro: "A sessão da conversa é inválida.", codigo: "sessao_invalida" };
+  }
+  if (!UUID.test(parametros.imovelId)) {
+    return { ok: false, erro: "Identifique um imóvel válido.", codigo: "imovel_invalido" };
+  }
+  const limpo = parametros.texto.trim();
+  if (!limpo) {
+    return { ok: false, erro: "Informe o texto da nota.", codigo: "texto_obrigatorio" };
+  }
+  const { data, error } = await supabase.rpc("preparar_acao_assistente_registrar_nota", {
+    p_sessao_id: parametros.sessaoId,
+    p_imovel_id: parametros.imovelId,
+    p_texto: limpo.slice(0, 500),
+  });
+  if (error) {
+    console.error("Assistente: falha ao preparar nota:", error.message);
+    return { ok: false, erro: "Não foi possível preparar o registro da nota agora.", codigo: "falha_preparacao" };
+  }
+  return resultadoRpc(data, "Não foi possível preparar o registro da nota.");
+}
+
+export async function prepararAtualizacaoAluguel(
+  supabase: SupabaseClient,
+  parametros: { sessaoId: string; imovelId: string; valorAluguel: number; motivo?: string | null },
+): Promise<ResultadoOperacaoAcao> {
+  if (!UUID.test(parametros.sessaoId)) {
+    return { ok: false, erro: "A sessão da conversa é inválida.", codigo: "sessao_invalida" };
+  }
+  if (!UUID.test(parametros.imovelId)) {
+    return { ok: false, erro: "Identifique um imóvel válido.", codigo: "imovel_invalido" };
+  }
+  if (!Number.isFinite(parametros.valorAluguel) || parametros.valorAluguel <= 0) {
+    return { ok: false, erro: "Informe um valor de aluguel válido maior que zero.", codigo: "valor_invalido" };
+  }
+  const { data, error } = await supabase.rpc("preparar_acao_assistente_atualizar_aluguel", {
+    p_sessao_id: parametros.sessaoId,
+    p_imovel_id: parametros.imovelId,
+    p_valor_aluguel: Math.round(parametros.valorAluguel * 100) / 100,
+    p_motivo: parametros.motivo?.trim() || null,
+  });
+  if (error) {
+    console.error("Assistente: falha ao preparar atualização de aluguel:", error.message);
+    return { ok: false, erro: "Não foi possível preparar a atualização do aluguel agora.", codigo: "falha_preparacao" };
+  }
+  return resultadoRpc(data, "Não foi possível preparar a atualização do aluguel.");
+}
+
+export async function executarPreparacaoNotaImovel(
+  args: Record<string, unknown>,
+  supabase: SupabaseClient,
+  userId: string,
+  contexto: ContextoAssistente,
+  sessaoId?: string,
+): Promise<{ dados: unknown; bloco?: undefined; acao?: AcaoAssistente }> {
+  const resolvido = await resolverImovelAcompanhamento(args, supabase, userId, contexto);
+  if (!resolvido.ok) return { dados: { preparada: false, motivo: resolvido.motivo } };
+
+  const resultado = await prepararNotaImovel(supabase, {
+    sessaoId: sessaoId || "",
+    imovelId: resolvido.imovelId,
+    texto: texto(args.texto),
+  });
+  if (!resultado.ok) return { dados: { preparada: false, motivo: resultado.erro, codigo: resultado.codigo } };
+  if (resultado.acao.tipo !== "registrar_nota_imovel") {
+    return { dados: { preparada: false, motivo: "A ação preparada não corresponde à nota solicitada." } };
+  }
+  return {
+    dados: {
+      preparada: true,
+      acaoId: resultado.acao.id,
+      imovel: resultado.acao.entidade.codigo,
+      texto: resultado.acao.dados.texto,
+      exigeConfirmacao: true,
+      executada: false,
+    },
+    acao: resultado.acao,
+  };
+}
+
+export async function executarPreparacaoAtualizacaoAluguel(
+  args: Record<string, unknown>,
+  supabase: SupabaseClient,
+  userId: string,
+  contexto: ContextoAssistente,
+  sessaoId?: string,
+): Promise<{ dados: unknown; bloco?: undefined; acao?: AcaoAssistente }> {
+  const resolvido = await resolverImovelAcompanhamento(args, supabase, userId, contexto);
+  if (!resolvido.ok) return { dados: { preparada: false, motivo: resolvido.motivo } };
+
+  const resultado = await prepararAtualizacaoAluguel(supabase, {
+    sessaoId: sessaoId || "",
+    imovelId: resolvido.imovelId,
+    valorAluguel: Number(args.valor_aluguel),
+    motivo: texto(args.motivo) || null,
+  });
+  if (!resultado.ok) return { dados: { preparada: false, motivo: resultado.erro, codigo: resultado.codigo } };
+  if (resultado.acao.tipo !== "atualizar_valor_aluguel") {
+    return { dados: { preparada: false, motivo: "A ação preparada não corresponde à atualização de aluguel solicitada." } };
+  }
+  return {
+    dados: {
+      preparada: true,
+      acaoId: resultado.acao.id,
+      imovel: resultado.acao.entidade.codigo,
+      valorAnterior: resultado.acao.dados.valorAnterior,
+      valorNovo: resultado.acao.dados.valorNovo,
+      motivo: resultado.acao.dados.motivo,
       exigeConfirmacao: true,
       executada: false,
     },
