@@ -41,8 +41,10 @@ import {
 import { rotuloPortal, type AnuncioCentralAngariacao } from "@/lib/calculo/centralAngariacao";
 import { qualidadeLocalizacaoRadar } from "@/lib/calculo/localizacaoRadar";
 import { classificarRelevanciaRadarOlx } from "@/lib/calculo/relevanciaRadarOlx";
-import { urlsDosImoveis } from "@/lib/calculo/repeticaoCentralAngariacao";
-import { urlCanonicaDeAnuncio } from "@/lib/calculo/comparaveisMercado";
+import {
+  situacaoRepeticaoCentral,
+  urlsDosImoveis,
+} from "@/lib/calculo/repeticaoCentralAngariacao";
 import { chaveNormalizada } from "@/lib/normalizacao";
 import type { BlocoAssistente, ContextoAssistente, ItemAnuncioRadarAssistente, ItemConversaRespondidaAssistente, ItemHistoricoAssistente, ItemImovelAssistente } from "@/lib/assistente/tipos";
 import { resolverReferenciaImovelHistorico, type ReferenciaImovelResolvida } from "@/lib/assistente/referencias";
@@ -1419,9 +1421,10 @@ export async function executarFerramenta(
     const { data, error } = await consulta;
     if (error) throw new Error(`Falha ao consultar anuncios do Radar: ${error.message}`);
 
-    const urlsPipeline = excluirPipeline
-      ? urlsDosImoveis((await todosImoveis(supabase, userId, cache)).map(fromDbImovel))
-      : new Set<string>();
+    const imoveisCarteira = excluirPipeline
+      ? (await todosImoveis(supabase, userId, cache)).map(fromDbImovel)
+      : [];
+    const urlsPipeline = excluirPipeline ? urlsDosImoveis(imoveisCarteira) : new Set<string>();
 
     const vistosChave = new Set<string>();
     const candidatos: Array<{ item: ItemAnuncioRadarAssistente; prioridade: number }> = [];
@@ -1442,10 +1445,23 @@ export async function executarFerramenta(
       const dados = row.dados || {};
       const url = String(row.url || dados.url || "").trim();
       if (!url) continue;
-      if (excluirPipeline && urlsPipeline.has(urlCanonicaDeAnuncio(url))) continue;
 
       const bairroAnuncio = dados.bairro ? String(dados.bairro).trim() : null;
       const enderecoAnuncio = dados.endereco ? String(dados.endereco).trim() : null;
+      if (excluirPipeline) {
+        const repeticao = situacaoRepeticaoCentral(
+          {
+            url,
+            titulo: String(dados.titulo || ""),
+            descricao: dados.descricao ?? null,
+            endereco: enderecoAnuncio,
+            cidade: dados.cidade ?? null,
+          },
+          imoveisCarteira,
+          urlsPipeline,
+        );
+        if (repeticao.ocultar) continue;
+      }
       if (bairroChave) {
         const alvoBairro = chaveNormalizada([bairroAnuncio, enderecoAnuncio, dados.titulo].filter(Boolean).join(" "));
         if (!alvoBairro.includes(bairroChave)) continue;

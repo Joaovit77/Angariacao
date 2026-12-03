@@ -551,6 +551,22 @@ describe("Evolução do Assistente: reativar arquivados, retirar imóvel e compa
           anunciante: "proprietario",
         },
       },
+      {
+        id: "rad-6",
+        portal: "chaves-na-mao",
+        id_externo: "cnm-ja-no-pipeline-endereco",
+        url: "https://www.chavesnamao.com.br/imovel/cecilia-142",
+        visto: false,
+        encontrado_em: "2026-12-02T12:45:00Z",
+        dados: {
+          titulo: "Casa em Londrina",
+          endereco: "R Cecilia Cesar, 142",
+          bairro: "Centro",
+          cidade: "Londrina",
+          preco: 2800,
+          anunciante: "incerto",
+        },
+      },
     ];
 
     const imoveisRows = [
@@ -560,6 +576,14 @@ describe("Evolução do Assistente: reativar arquivados, retirar imóvel e compa
         endereco: "Rua X",
         status: "Novo contato",
         texto_anuncio: "Anúncio importado: https://pr.olx.com.br/ja-captado",
+      },
+      {
+        id: "imv-2",
+        codigo: "LD-501",
+        endereco: "Rua Cecília César, 142",
+        cidade: "Londrina",
+        tipo: "Casa",
+        status: "Publicado",
       },
     ];
 
