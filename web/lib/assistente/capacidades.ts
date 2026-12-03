@@ -437,7 +437,7 @@ export const CATALOGO_CAPACIDADES_ASSISTENTE: readonly DefinicaoCapacidadeAssist
   {
     id: "consultar_radar_oportunidades",
     nome: "Consultar oportunidades do Radar",
-    descricao: "Busca anúncios salvos no seu Radar que têm endereço completo (rua + número) ou são da OLX direto com o proprietário, devolvendo o link direto de cada anúncio e ignorando os que já estão no Pipeline.",
+    descricao: "Busca anúncios salvos no seu Radar que têm endereço completo (rua + número) ou são da OLX direto com o proprietário, devolvendo foto, link direto e botões para levar ao Pipeline ou copiar a abordagem de WhatsApp — ignorando o que já está na sua carteira.",
     categoria: "consultar",
     tipo: "consulta",
     controle: "Somente consulta",
@@ -544,7 +544,7 @@ export const CATALOGO_CAPACIDADES_ASSISTENTE: readonly DefinicaoCapacidadeAssist
     tipo: "limite",
     operacaoCritica: "alterar_status_arbitrario",
     exemplos: [],
-    limitacoes: ["A única mudança disponível é a passagem elegível e confirmada para Sem resposta."],
+    limitacoes: ["As alterações liberadas mediante confirmação são: mudar leads elegíveis para Sem resposta, arquivar ou reativar leads, retirar imóvel captado da carteira e atualizar valor de aluguel."],
     ferramentas: [],
     termosDescoberta: ["mudar qualquer status", "alterar status", "colocar como angariado", "colocar como publicado"],
     contextoNecessario: [],

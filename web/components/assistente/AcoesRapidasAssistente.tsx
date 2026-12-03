@@ -96,6 +96,35 @@ export default function AcoesRapidasAssistente({ modo = "atalhos" }: { modo?: "a
           <strong>Ver respostas</strong>
           {modo === "lateral" && <small>Identifique quem aguarda retorno</small>}
         </button>
+        <button
+          type="button"
+          onClick={() => void enviar(contexto, "Olha o radar e me passa oportunidades novas com endereço completo e OLX direto com proprietário")}
+          disabled={indisponivel}
+        >
+          <span className={styles.acaoIcone} aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 12l5-5" />
+            </svg>
+          </span>
+          <strong>Oportunidades do Radar</strong>
+          {modo === "lateral" && <small>Anúncios novos fora da carteira</small>}
+        </button>
+        <button
+          type="button"
+          onClick={() => void enviar(contexto, "Como estão minhas metas e repasses deste mês?")}
+          disabled={indisponivel}
+        >
+          <span className={styles.acaoIcone} aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 17l6-6 4 4 7-7" />
+              <path d="M14 8h6v6" />
+            </svg>
+          </span>
+          <strong>Metas e repasses</strong>
+          {modo === "lateral" && <small>Progresso do mês e comissões</small>}
+        </button>
       </div>
 
       {formularioAberto && (
